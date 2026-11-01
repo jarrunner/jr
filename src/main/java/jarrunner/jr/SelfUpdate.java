@@ -6,13 +6,15 @@ import static jarrunner.jr.N.*;
  *  Downloads beside the exe, checks the sha256 before touching anything, renames the running exe
  *  to &lt;exe&gt;.jr-replaced (Windows allows renaming a running exe, not overwriting it), moves the
  *  new one into place, and puts the old one back if that fails. A later launch deletes the
- *  .jr-replaced file (Jr.main). Works even when the app's own jar is broken. */
+ *  .jr-replaced files (Jr.main); one still held by a running window stays, and the next update uses
+ *  -2, -3... (PRP-59). Works even when the app's own jar is broken. */
 public final class SelfUpdate {
     private static final int MOVEFILE_REPLACE_EXISTING = 1; // winbase.h
     public static final String REPLACED = ".jr-replaced";
 
     /** What the last run did, for -Xjr:batch (UpdateResult): its status, the version it updated to or found, and what it said. */
     public static String status, latest, said;
+    private static int asideError;
 
     private SelfUpdate() {}
 
@@ -50,11 +52,10 @@ public final class SelfUpdate {
             }
         }
         if (!got) return report(hasConsole, true, "Could not download a verified update. Nothing was changed.");
-        var old = exe + REPLACED;
-        WinApi.deleteFileW(old);
-        if (WinApi.moveFileExW(exe, old, MOVEFILE_REPLACE_EXISTING) == 0) {
+        var old = moveAside(exe);
+        if (old == null) {
             WinApi.deleteFileW(download);
-            return report(hasConsole, true, "Could not move the running exe aside (error " + WinApi.getLastError() + "). Nothing was changed.");
+            return report(hasConsole, true, "Could not move the running exe aside (error " + asideError + "). Nothing was changed.");
         }
         if (WinApi.moveFileExW(download, exe, MOVEFILE_REPLACE_EXISTING) == 0) {
             var err = WinApi.getLastError();
@@ -64,6 +65,27 @@ public final class SelfUpdate {
         }
         return report(hasConsole, false, "Updated: " + c.appVersion + " -> " + check.release.get("version").str()
                 + ". The new version runs from the next launch.");
+    }
+
+    /** Renames the running exe to &lt;exe&gt;.jr-replaced, or to -2, -3... when an earlier one is still held by a window
+     *  that runs from it (it can be neither deleted nor replaced). Returns the name used, or null with asideError set. */
+    private static String moveAside(String exe) {
+        for (var n = 1; n <= 99; n++) {
+            var name = exe + REPLACED + (n == 1 ? "" : "-" + n);
+            WinApi.deleteFileW(name);
+            if (WinApi.moveFileExW(exe, name, MOVEFILE_REPLACE_EXISTING) != 0) return name;
+            asideError = WinApi.getLastError();
+            if (!FileIo.exists(name)) return null;
+        }
+        return null;
+    }
+
+    /** Deletes every &lt;exe&gt;.jr-replaced* that no running instance holds (called at launch). */
+    static void deleteReplaced(String exe) {
+        var slash = exe.lastIndexOf('\\');
+        if (slash < 0) return;
+        var dir = exe.substring(0, slash);
+        for (var name : Dirs.matching(dir, exe.substring(slash + 1) + REPLACED + "*")) WinApi.deleteFileW(dir + "\\" + name);
     }
 
     private static int report(boolean hasConsole, boolean error, String message) {

@@ -13,16 +13,17 @@ $holder = $null
 try {
     Set-Content "$W\Sleep.java" 'public class Sleep { public static void main(String[] a) throws Exception { Thread.sleep(600000); } }'
     javac -d $W "$W\Sleep.java"
-    make "$W\t.exe" @{ app = @{ id = 't:app59'; version = '1.0' }; jvm = @{ javaArgs = "-cp $W Sleep" } }
+    $jvm = @{ javaArgs = "-cp $W Sleep" }
+    make "$W\t.exe" @{ app = @{ id = 't:app59'; version = '1.0' }; jvm = $jvm }
     $holder = Start-Process "$W\t.exe" -PassThru -WindowStyle Hidden
     Start-Sleep 3
     ok 'a window of the old exe is running' (-not $holder.HasExited)
 
     # what the PREVIOUS update did: the running exe was renamed aside and a new exe put in its place
     Move-Item "$W\t.exe" "$W\t.exe.jr-replaced"
-    make "$W\t.exe" @{ app = @{ id = 't:app59'; version = '1.1' }; update = @{ url = $Fixture } }
+    make "$W\t.exe" @{ app = @{ id = 't:app59'; version = '1.1' }; jvm = $jvm; update = @{ url = $Fixture } }
 
-    $out = & "$W\t.exe" -Xjr:update -Xjr:batch 2>$null
+    $out = cmd /c "`"$W\t.exe`" -Xjr:update -Xjr:batch 2>nul"
     $code = $LASTEXITCODE
     "     $out"
     ok 'update: exit 0, status updated' ($code -eq 0 -and "$out" -match '"status":"updated"')

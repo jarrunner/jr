@@ -28,10 +28,7 @@ public final class Jr {
         if (Checks.ON && args.length == 1 && args[0].equals("-Xjr:checks-selftest")) { // checks builds only (PRP-35)
             Buf.alloc(4).getInt(2); // 4 bytes at offset 2 of a 4-byte buffer: must throw
         }
-        var replaced = ExeInfo.fullPath() + SelfUpdate.REPLACED; // left by -Xjr:update; gone once no instance holds it
-        if (FileIo.exists(replaced)) {
-            WinApi.deleteFileW(replaced);
-        }
+        SelfUpdate.deleteReplaced(ExeInfo.fullPath()); // left by -Xjr:update; each goes once no instance holds it
         var exeBaseName = ExeInfo.baseNameNoExt();
 
         // Settings, lowest priority first: defaults < the baked-in jrc-json < env vars < -Xjr: options.
