@@ -315,6 +315,10 @@ jr.exe -Xjr:jvm=exe myapp.jar        # force child process (default)
   application. This is the point of the mode, but it means the process stays in
   the process list for the application's whole lifetime.
 
+### The jar cache and old versions
+
+An app whose config names its jar by URL keeps the downloaded jar in `~/.jr/cache/jars/<sha256>/` (`%USERPROFILE%.jrchejars` on Windows), and an update leaves the old version there. jr records which app owns each slot (a `.jr-owner` file) and never deletes anything itself: the app decides what to keep. [jr-apputils](https://github.com/jarrunner/jr-apputils) does it for an app by default, keeping one previous version after each update. To clear what is left by hand, or to let an AI agent do it, follow [docs/cache-cleanup.md](docs/cache-cleanup.md).
+
 ### AOT Cache Management
 
 **How AOT Works:**

@@ -71,6 +71,7 @@ public final class RemoteJar {
                     return err(changed);
                 }
                 Log.info("run target present and verified: " + target);
+                if (mavenRel == null) markOwner(config, target);
                 return target;
             }
             // Present but not verified by jr yet - e.g. Maven itself put it in ~/.m2. Hash it once.
@@ -78,6 +79,7 @@ public final class RemoteJar {
             if (actual != null && AsciiStr.equalsIgnoreCase(actual, sha)) {
                 markVerified(target, sha);
                 Log.info("run target present, verified now: " + target);
+                if (mavenRel == null) markOwner(config, target);
                 return target;
             }
             return err("A file already at this path does not match run.sha256, so it was not run:\n"
@@ -106,6 +108,7 @@ public final class RemoteJar {
         }
         markVerified(target, sha);
         Log.info("run target verified: " + target);
+        if (mavenRel == null) markOwner(config, target);
         return target;
     }
 
@@ -173,6 +176,16 @@ public final class RemoteJar {
 
     static void reverify(String jar, String sha) {
         markVerified(jar, sha);
+    }
+
+    /** PRP-60: a sidecar &lt;jar&gt;.jr-owner naming the app this cache slot belongs to (app.id, else the binary's name), so
+     *  the app itself can prune its own old versions (jr-apputils JarCache). Written once, never rewritten: the file's
+     *  own date is when this version first ran. jr never deletes anything because of it. */
+    private static void markOwner(Config config, String jar) {
+        var file = jar + ".jr-owner";
+        if (!FileIo.exists(file)) {
+            FileIo.writeAll(file, (config.appId.isEmpty() ? ExeInfo.baseNameNoExt() : config.appId) + "\n");
+        }
     }
 
     /** group:artifact:version[:classifier] -> its repository-relative jar path, or null if malformed. */
