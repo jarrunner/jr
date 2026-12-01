@@ -1,0 +1,82 @@
+# Branch-only checks for the native-image route (a config's native section: an app's shared library run in jr's process).
+# Nothing here needs GraalVM: the Windows job proves the per-platform choice and every fallback to the jar with a library
+# that is not a real native image; the Linux job builds the POSIX tree (which ignores the section) and runs jr's posix tests.
+# The macOS build and its posix tests run in release.yml (dispatch it with publish unticked).
+name: native-checks
+
+on:
+  push:
+    branches: ['prp-001W-**']
+  workflow_dispatch:
+
+env:
+  LLVM_MINGW: llvm-mingw-20260908-ucrt-x86_64
+  ZIG: 0.16.0
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: zig
+        run: |
+          curl -fsSL "https://ziglang.org/download/$ZIG/zig-x86_64-linux-$ZIG.tar.xz" -o "$RUNNER_TEMP/zig.tar.xz"
+          mkdir -p "$RUNNER_TEMP/zig" && tar -xf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP/zig" --strip-components=1
+          echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
+
+      - name: Build the linux profile
+        run: |
+          zig version
+          mvn -B clean package -Dlinux
+          ls -l dist
+          dist/jr-linux-x86_64 -Xjr:help 2>&1 | grep -q 'Java Runner' || { echo 'jr -Xjr:help did not answer'; exit 1; }
+
+      - name: Posix tests
+        run: |
+          bash tests/posix/jli-test.sh dist/jr-linux-x86_64 "$JAVA_HOME"
+          bash tests/posix/test-build.sh "$RUNNER_TEMP/jrtest" -Dlinux
+          bash tests/posix/selfupdate-test.sh "$RUNNER_TEMP/jrtest"
+          bash tests/posix/install-test.sh "$RUNNER_TEMP/jrtest" tests/posix/fixtures/slot-1.0.bin tests/posix/fixtures/slot-1.1.bin
+          bash tests/posix/javainstall-test.sh "$RUNNER_TEMP/jrtest"
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: llvm-mingw
+        shell: pwsh
+        run: |
+          $url = "https://github.com/mstorsjo/llvm-mingw/releases/download/20260908/$env:LLVM_MINGW.zip"
+          Invoke-WebRequest -UseBasicParsing $url -OutFile "$env:RUNNER_TEMP\llvm-mingw.zip"
+          Expand-Archive "$env:RUNNER_TEMP\llvm-mingw.zip" -DestinationPath $env:RUNNER_TEMP
+          "$env:RUNNER_TEMP\$env:LLVM_MINGW\bin" >> $env:GITHUB_PATH
+
+      - name: Build
+        shell: pwsh
+        run: |
+          mvn -B clean package
+          if ($LASTEXITCODE -ne 0) { throw 'mvn package failed' }
+
+      # A bogus "library", a wrong checksum and a wrong CRC32 must end in the jar running with one log line saying why; an entry
+      # for another platform is ignored; the validator knows the per-platform keys (tests/windows/native-fallbacks.ps1).
+      - name: Native section without GraalVM
+        shell: pwsh
+        run: |
+          .\tests\windows\native-fallbacks.ps1
+          exit 0
