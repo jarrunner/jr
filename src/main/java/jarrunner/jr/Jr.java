@@ -168,7 +168,7 @@ public final class Jr {
         // Nothing to run (or help asked for): show help before any Java lookup, so a bare `jr` on a
         // machine without Java never triggers the install prompt. The Java path shown here is a
         // plain PATH lookup for display only - no version check, no auto-install.
-        if (opts.help || (config.javaArgs.isBlank() && !config.hasRunTarget()
+        if (opts.help || (config.javaArgs.isBlank() && !config.hasRunTarget() && !config.hasNative()
                 && opts.appArgs.isEmpty())) {
             var displayJavaPath = JavaFinder.findInPath(javaExeName);
             Help.show(hasConsole, exeBaseName, javaExeName, displayJavaPath, configLabel(config),
@@ -176,6 +176,29 @@ public final class Jr {
             Log.close();
             WinApi.exit(opts.help ? 0 : 1);
             return;
+        }
+
+        // PRP-001W: an app configured with a native-image library runs it in this process; only when that cannot
+        // be done BEFORE the app's entry was called does the jar run instead (-Xjr:runtime=jvm asks for the jar).
+        if (config.hasNative()) {
+            if (!config.runtime.equals("jvm")) {
+                var code = NativeApp.run(config, opts.appArgs, hasConsole, guiMode);
+                if (code != null) {
+                    Log.info("Native library returned: " + code);
+                    Log.close();
+                    WinApi.exit(code);
+                    return;
+                }
+            }
+            if (config.javaArgs.isBlank() && !config.hasRunTarget()) {
+                var why = config.runtime.equals("jvm") ? "runtime=jvm was asked for, and the config names no jar." : NativeApp.reason;
+                var msg = "The native build of the application could not be used, and the config names no jar to run instead:\n" + why;
+                Log.error(msg);
+                Ui.error(hasConsole, "Application Download", msg);
+                Log.close();
+                WinApi.exit(1);
+                return;
+            }
         }
 
         if (config.javaArgs.isBlank() && !config.hasRunTarget()) {

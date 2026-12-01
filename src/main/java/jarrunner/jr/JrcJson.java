@@ -41,6 +41,7 @@ public final class JrcJson {
         c.appVersion = str(r.path("app", "version"));
         c.updateUrl = str(r.path("update", "url"));
         c.updateChannel = str(r.path("update", "channel"));
+        applyNative(r, c);
         text(c, "run.sha256", r.path("jar", "sha256"));
         text(c, "run.crc32", r.path("jar", "crc32"));
         text(c, "run.verify", r.path("jar", "verify"));
@@ -65,6 +66,29 @@ public final class JrcJson {
             }
         }
         if (c.sources.isEmpty() && lastPath != null) c.applyKey("java.args", "-jar " + WinQuote.quote(lastPath));
+    }
+
+    /** PRP-001W: the native section, shaped like the jar's (sha256 + sources). A path whose file exists is the dll as it
+     *  is (development: no download, no check); url entries are downloaded, in order, and pinned by native.sha256. */
+    private static void applyNative(JsonValue r, Config c) {
+        text(c, "native.sha256", r.path("native", "sha256"));
+        text(c, "native.dllSha256", r.path("native", "dllSha256"));
+        text(c, "native.file", r.path("native", "file"));
+        text(c, "native.zip", r.path("native", "zip"));
+        var sources = r.path("native", "sources");
+        for (var i = 0; sources != null && i < sources.size(); i++) {
+            var s = sources.at(i);
+            if (s.get("path") != null) {
+                var path = resolve(str(s.get("path")));
+                if (FileIo.exists(path)) {
+                    c.nativeUrls = "";
+                    c.applyKey("native.path", path);
+                    return;
+                }
+            } else if (s.get("url") != null) {
+                c.nativeUrls += "u" + str(s.get("url")) + "\n";
+            }
+        }
     }
 
     /** The keys that decide which Java runs (PRP-31), also used by JrcCheck to check them before baking. */

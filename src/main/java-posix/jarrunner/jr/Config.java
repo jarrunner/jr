@@ -77,6 +77,7 @@ public class Config {
                 if (mode != -1) { useJvmDll = mode; Log.info("jvm=" + value); }
                 else Log.warn("Unrecognised jvm mode '" + value + "' (expected dll or exe)");
             }
+            case "runtime" -> Log.info("runtime=" + value + " (only Windows has a native-image route so far; the jar runs)"); // PRP-001W
             case "java.home" -> { javaHome = value; Log.info("java.home=" + value); }
             case "java.version" -> JavaRange.declareVersion(this, value);
             case "java.min" -> { javaKeysSet = true; javaMin = JavaRange.declared(this, key, value); }

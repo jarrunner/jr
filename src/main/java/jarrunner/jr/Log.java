@@ -44,6 +44,11 @@ public final class Log {
         FileIo.append(file, "[" + level + "] " + msg + "\n");
     }
 
+    /** The log's C stream as a number, 0 when logging is off (for NativeExitHook, which cannot hold managed state). */
+    static long fileAddress() {
+        return enabled ? file.toLong() : 0;
+    }
+
     public static void close() {
         if (enabled) {
             FileIo.append(file, "========================================\n\n");

@@ -46,6 +46,7 @@ public final class JrcJson {
         c.appVersion = str(r.path("app", "version"));
         c.updateUrl = str(r.path("update", "url"));
         c.updateChannel = str(r.path("update", "channel"));
+        if (r.path("native", "sources") != null) Log.info("native section ignored on this platform (only Windows runs a native image so far): the jar runs"); // PRP-001W
         text(c, "run.sha256", r.path("jar", "sha256"));
         text(c, "run.crc32", r.path("jar", "crc32"));
         text(c, "run.verify", r.path("jar", "verify"));

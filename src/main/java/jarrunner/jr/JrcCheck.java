@@ -6,14 +6,14 @@ package jarrunner.jr;
  *  Messages are built by two helpers, never by concatenation: TeaVM's C backend inlines a
  *  StringBuilder sequence per "a" + b site, and the first version of this class cost ~25 KB. */
 public final class JrcCheck {
-    private static final String SECTIONS = " app java jar jvm aot log update support localDev ";
+    private static final String SECTIONS = " app java jar native jvm aot log update support localDev ";
     private static final String KEYS =
             " app.id app.name app.version app.args java.version java.min java.preferred java.max java.type java.home java.autoinstall"
-            + " jar.sha256 jar.crc32 jar.verify jar.sources jvm.mode jvm.vmArgs jvm.javaArgs log.file log.level log.overwrite"
+            + " native.sha256 native.dllSha256 native.file native.zip native.sources jar.sha256 jar.crc32 jar.verify jar.sources jvm.mode jvm.vmArgs jvm.javaArgs log.file log.level log.overwrite"
             + " update.url update.channel support.name support.email support.issues support.url ";
-    private static final String[] TEXT = {"app.id", "app.name", "app.version", "java.home", "jar.sha256",
+    private static final String[] TEXT = {"app.id", "app.name", "app.version", "java.home", "jar.sha256", "native.sha256", "native.dllSha256", "native.file",
             "jvm.javaArgs", "log.file", "log.level", "update.url", "update.channel", "support.name", "support.email", "support.issues", "support.url"};
-    private static final String[] BOOL = {"java.autoinstall", "log.overwrite"};
+    private static final String[] BOOL = {"java.autoinstall", "log.overwrite", "native.zip"};
     private static final String[] LIST = {"app.args", "jvm.vmArgs"};
 
     private final StringBuilder errors = new StringBuilder();
@@ -78,13 +78,38 @@ public final class JrcCheck {
         https("update.url", at(r, "update.url"));
         var sha = at(r, "jar.sha256");
         if (sha != null && sha.str() != null && !hex64(sha.str())) error("jar.sha256", " must be 64 hex characters");
+        nativeSection(r);
         var src = at(r, "jar.sources");
         if (src == null) {
-            if (at(r, "jvm.javaArgs") == null) error("nothing to run", ": give jar.sources or jvm.javaArgs");
+            if (at(r, "jvm.javaArgs") == null && at(r, "native.sources") == null) error("nothing to run", ": give jar.sources, native.sources or jvm.javaArgs");
         } else if (src.kind() != JsonValue.ARRAY || src.size() == 0) {
             error("jar.sources", " must be a non-empty list");
         } else {
             for (var i = 0; i < src.size(); i++) source(src.at(i), sha);
+        }
+    }
+
+    /** PRP-001W: native.sources is a non-empty list of {url} or {path}; a download needs native.sha256. */
+    private void nativeSection(JsonValue r) {
+        var src = at(r, "native.sources");
+        if (src == null) return;
+        if (src.kind() != JsonValue.ARRAY || src.size() == 0) {
+            error("native.sources", " must be a non-empty list");
+            return;
+        }
+        var sha = at(r, "native.sha256");
+        if (sha != null && sha.str() != null && !hex64(sha.str())) error("native.sha256", " must be 64 hex characters");
+        var dll = at(r, "native.dllSha256");
+        if (dll != null && dll.str() != null && !hex64(dll.str())) error("native.dllSha256", " must be 64 hex characters");
+        for (var i = 0; i < src.size(); i++) {
+            var s = src.at(i);
+            var url = s.get("url");
+            if (s.kind() != JsonValue.OBJECT || (url != null ? 1 : 0) + (s.get("path") != null ? 1 : 0) != 1 || s.at(0).str() == null) {
+                error("native.sources", ": each entry must have exactly one of url or path, as text");
+            } else if (url != null) {
+                if (!NativeApp.urlAllowed(url.str())) error("native.sources url", " must be an https:// address");
+                if (sha == null) error("native.sha256", " is required to download the native library");
+            }
         }
     }
 

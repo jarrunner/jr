@@ -76,7 +76,7 @@ public final class JrOptions {
                     if (!config.applyKey(key, value)) {
                         opts.error = "Unknown jr option: -Xjr:" + key + "=...\n\nThe config keys include "
                                 + "vm.args, java.args, app.args, aot, jvm, java.home, java.version, "
-                                + "java.autoinstall, log.file, log.level and log.overwrite.";
+                                + "java.autoinstall, runtime, native.*, log.file, log.level and log.overwrite.";
                         break;
                     }
                 } else {

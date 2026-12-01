@@ -29,7 +29,7 @@ public final class Http {
             if (session.toLong() == 0) {
                 return null;
             }
-            var connect = WinApi.winHttpConnect(session, host, (short) (https ? 443 : 80), 0);
+            var connect = WinApi.winHttpConnect(session, host, (short) portOf(url, https), 0);
             if (connect.toLong() == 0) {
                 WinApi.winHttpCloseHandle(session);
                 return null;
@@ -87,7 +87,7 @@ public final class Http {
             if (session.toLong() == 0) {
                 return false;
             }
-            var connect = WinApi.winHttpConnect(session, host, (short) (https ? 443 : 80), 0);
+            var connect = WinApi.winHttpConnect(session, host, (short) portOf(url, https), 0);
             if (connect.toLong() == 0) {
                 WinApi.winHttpCloseHandle(session);
                 return false;
@@ -184,12 +184,24 @@ public final class Http {
     private static String hostOf(String url) {
         var rest = url.startsWith("https://") ? url.substring(8) : url.substring(7);
         var slash = rest.indexOf('/');
-        return slash < 0 ? rest : rest.substring(0, slash);
+        var host = slash < 0 ? rest : rest.substring(0, slash);
+        var colon = host.lastIndexOf(':');
+        return colon < 0 ? host : host.substring(0, colon);
     }
 
     private static String pathOf(String url) {
         var rest = url.startsWith("https://") ? url.substring(8) : url.substring(7);
         var slash = rest.indexOf('/');
         return slash < 0 ? "/" : rest.substring(slash);
+    }
+
+    /** An explicit ":port" after the host (PRP-001W: a loopback mirror, for tests), else 443 / 80. */
+    private static int portOf(String url, boolean https) {
+        var rest = url.startsWith("https://") ? url.substring(8) : url.substring(7);
+        var slash = rest.indexOf('/');
+        var host = slash < 0 ? rest : rest.substring(0, slash);
+        var colon = host.lastIndexOf(':');
+        var port = colon < 0 ? 0 : Atoi.parse(host.substring(colon + 1));
+        return port > 0 && port < 65536 ? port : https ? 443 : 80;
     }
 }

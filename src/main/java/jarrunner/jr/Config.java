@@ -20,6 +20,14 @@ public class Config {
     String javaRangeError;        // a java.* value that is not a major number
     int javaAutoInstall = -1; // -1 = not specified, use built-in default (enabled)
     String javaType = ""; // "" = not specified, JavaInstall's own default (jre); "jdk" or "jre"
+    // PRP-001W: a GraalVM native-image shared library to run in this process instead of the jar, see NativeApp
+    String nativeSha256 = "";     // native.sha256: of the download (the zip, or the dll when it is not zipped)
+    String nativeDllSha256 = "";  // native.dllSha256: optional, of the dll itself, checked once after extraction
+    String nativeFile = "";       // native.file: the dll inside the zip (default: the url's name without .zip)
+    String nativeZip = "";        // native.zip: "true" / "false", "" = by the url ending in .zip
+    String nativePath = "";       // a local dll (development): run as it is, nothing downloaded or checked
+    String nativeUrls = "";       // url entries ("u" + url + newline), tried in order
+    String runtime = "";          // "" = native when configured; "jvm" = the jar for this run; "native"
     String runUrl = "";    // run.url / run.maven / run.sha256 - a remote jar, see RemoteJar
     String runMaven = "";
     String runSha256 = "";
@@ -38,6 +46,10 @@ public class Config {
 
     /** Where to send someone who needs a config: jr-maven-plugin, which bakes one in. */
     static final String GUIDE = "https://github.com/jarrunner/jr/blob/main/docs/guide.md";
+
+    boolean hasNative() {
+        return !nativeUrls.isEmpty() || !nativePath.isEmpty();
+    }
 
     boolean hasRunTarget() {
         return !runUrl.isEmpty() || !runMaven.isEmpty() || !sources.isEmpty();
@@ -78,6 +90,17 @@ public class Config {
                 var mode = parseJvmMode(value);
                 if (mode != -1) { useJvmDll = mode; Log.info("jvm=" + value); }
                 else Log.warn("Unrecognised jvm mode '" + value + "' (expected dll or exe)");
+            }
+            case "native.sha256" -> nativeSha256 = AsciiStr.lower(value);
+            case "native.dllsha256" -> nativeDllSha256 = AsciiStr.lower(value);
+            case "native.file" -> nativeFile = value;
+            case "native.zip" -> nativeZip = isTrue(value) ? "true" : "false";
+            case "native.path" -> { nativePath = value; Log.info("native.path=" + value); }
+            case "native.url" -> { nativeUrls = "u" + value + "\n"; Log.info("native.url=" + value); }
+            case "runtime" -> {
+                var lower = AsciiStr.lower(value);
+                if (lower.equals("jvm") || lower.equals("native")) { runtime = lower; Log.info("runtime=" + lower); }
+                else Log.warn("Unrecognised runtime '" + value + "' (expected jvm or native)");
             }
             case "java.home" -> { javaHome = value; Log.info("java.home=" + value); }
             case "java.version" -> JavaRange.declareVersion(this, value);
