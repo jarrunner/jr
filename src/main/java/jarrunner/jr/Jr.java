@@ -74,6 +74,7 @@ public final class Jr {
             ConsoleMode.rebindConsoleStdStreams(hasConsole);
         }
 
+        Log.info("Console path: " + ConsoleMode.path);
         Log.info("Execution mode: " + (hasConsole ? "Console" : "GUI"));
         Log.info("Launch mode: " + (useJvmDll ? "in-process (jvm.dll)" : "child process (java.exe)"));
         Log.info("Java executable: " + javaExeName);

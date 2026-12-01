@@ -19,8 +19,28 @@ public final class ConsoleMode {
     @Handle private static Address saved0, saved1, saved2;
     private static boolean wasConsole0, wasConsole1, wasConsole2;
 
+    /** Which branch isGuiMode took, for the log (PRP 001X). */
+    public static String path = "not decided";
+
+    /** PRP 001X: the manifest asks Windows 11 24H2+ not to allocate a console on a double-click
+     *  (consoleAllocationPolicy=detached), so the console jr finds at start says what the OS did:
+     *  none = the policy was honoured, nothing to hide or free; shared with other processes = started
+     *  from a terminal; only jr in it = an older Windows made a fresh one (the flash), so the old
+     *  hide-and-free dance below runs unchanged. */
     public static boolean isGuiMode() {
         saveStdHandles();
+
+        var list = alloc(8);
+        var count = WinApi.getConsoleProcessList(list, 2);
+        if (count == 0) {
+            path = "no console at start (policy honoured, or detached parent): attach attempt only";
+            return WinApi.attachConsole(WinApi.ATTACH_PARENT_PROCESS) == 0;
+        }
+        if (count > 1) {
+            path = "console shared by " + count + " processes (terminal): kept as is";
+            return false;
+        }
+        path = "console of its own (older Windows or new-console parent): hide, free, attach";
 
         var consoleWnd = WinApi.getConsoleWindow();
         if (consoleWnd.toLong() != 0) {

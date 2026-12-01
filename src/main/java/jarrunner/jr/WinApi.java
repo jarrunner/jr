@@ -71,6 +71,9 @@ public final class WinApi {
     /** {@code WINBOOL ShowWindow(HWND hWnd, int nCmdShow)} - winuser.h:2213 */
     @Import(name = "ShowWindow") public static native int showWindow(@CType("struct HWND__") Address hWnd, int nCmdShow);
 
+    /** {@code DWORD GetConsoleProcessList(LPDWORD lpdwProcessList, DWORD dwProcessCount)} - wincon.h; returns the number of processes attached to the console, 0 when there is none */
+    @Import(name = "GetConsoleProcessList") public static native int getConsoleProcessList(@CType("int32") Address lpdwProcessList, int dwProcessCount);
+
     /** {@code WINBOOL FreeConsole()} - consoleapi.h:51 */
     @Import(name = "FreeConsole") public static native int freeConsole();
 
