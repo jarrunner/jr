@@ -1,0 +1,125 @@
+# Checks which console path jr takes on an older Windows (Server 2022, ignores consoleAllocationPolicy)
+# and a newer one (Server 2025, build 26100), and that terminal use, redirection, exit codes and a
+# console-less parent still work. Every test app exits 0 where jr could end in GUI mode (a modal
+# dialog would hang a hosted runner); non-zero exit codes are tested only through a console, under a timeout.
+name: console-paths
+
+on:
+  push:
+    branches: ['prp-001X-**']
+  workflow_dispatch:
+
+env:
+  LLVM_MINGW: llvm-mingw-20260908-ucrt-x86_64
+
+jobs:
+  paths:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: llvm-mingw
+        shell: pwsh
+        run: |
+          $url = "https://github.com/mstorsjo/llvm-mingw/releases/download/20260908/$env:LLVM_MINGW.zip"
+          Invoke-WebRequest -UseBasicParsing $url -OutFile "$env:RUNNER_TEMP\llvm-mingw.zip"
+          Expand-Archive "$env:RUNNER_TEMP\llvm-mingw.zip" -DestinationPath $env:RUNNER_TEMP
+          "$env:RUNNER_TEMP\$env:LLVM_MINGW\bin" >> $env:GITHUB_PATH
+
+      - name: Build
+        shell: pwsh
+        run: |
+          mvn -B clean package
+          if ($LASTEXITCODE -ne 0) { throw 'mvn package failed' }
+
+      - name: Console paths
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          '{0}: {1}' -f '${{ matrix.os }}', [Environment]::OSVersion.Version
+          $jr = (Resolve-Path dist\jr-windows-x86_64.exe).Path
+          $t = Join-Path $env:RUNNER_TEMP 'cp'; New-Item -ItemType Directory -Force $t | Out-Null
+          Set-Location $t
+          $tjava = @(
+            'public class T { public static void main(String[] a) throws Exception {',
+            '  int code = 0; for (String s : a) if (s.startsWith("exit=")) code = Integer.parseInt(s.substring(5));',
+            '  System.out.println("T stdout line"); System.err.println("T stderr line");',
+            '  java.nio.file.Files.writeString(java.nio.file.Path.of(System.getProperty("io.github.jarrunner.jr.exe") + ".result.txt"), "ran exit=" + code);',
+            '  System.exit(code); } }')
+          $tjava | Set-Content T.java
+          $runjava = @(
+            'import java.nio.file.*;',
+            'public class Run { public static void main(String[] a) throws Exception {',
+            '  var pb = new ProcessBuilder(a[0], "a", "exit=0"); pb.redirectErrorStream(true);',
+            '  var p = pb.start(); var out = new String(p.getInputStream().readAllBytes()); int rc = p.waitFor();',
+            '  Files.writeString(Path.of(a[1]), "rc=" + rc + "\n" + out); } }')
+          $runjava | Set-Content Run.java
+          javac T.java Run.java; if ($LASTEXITCODE) { throw 'javac' }
+          jar cfe t.jar T T.class; if ($LASTEXITCODE) { throw 'jar' }
+          $cs = @(
+            'using System; using System.Runtime.InteropServices;',
+            'public static class Spawn {',
+            '  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] struct SI { public int cb; public string r, d, t; public int x,y,xs,ys,xc,yc,fill,flags; public short show, res2; public IntPtr res2p, hin, hout, herr; }',
+            '  [StructLayout(LayoutKind.Sequential)] struct PI { public IntPtr hp, ht; public int pid, tid; }',
+            '  [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] static extern bool CreateProcess(string app, string cmd, IntPtr pa, IntPtr ta, bool inh, uint fl, IntPtr env, string dir, ref SI si, out PI pi);',
+            '  [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr h, uint ms);',
+            '  [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(IntPtr h, out int c);',
+            '  public static int Detached(string cmd, string dir) {',
+            '    var si = new SI(); si.cb = Marshal.SizeOf(si); PI pi;',
+            '    if (!CreateProcess(null, cmd, IntPtr.Zero, IntPtr.Zero, false, 8, IntPtr.Zero, dir, ref si, out pi)) return -1000 - Marshal.GetLastWin32Error();',
+            '    if (WaitForSingleObject(pi.hp, 90000) != 0) return -2; int c; GetExitCodeProcess(pi.hp, out c); return c; } }')
+          Add-Type -TypeDefinition ($cs -join "`n")
+          $fail = @()
+          function Check($ok, $what) { if ($ok) { "  PASS $what" } else { "  FAIL $what"; $script:fail += $what } }
+          function Timed($file, $argline) {
+            $p = Start-Process -FilePath $file -ArgumentList $argline -PassThru -NoNewWindow
+            if (-not $p.WaitForExit(90000)) { $p.Kill(); return -99 }
+            return $p.ExitCode }
+          function PathLine($log) {
+            if (Test-Path $log) { (Get-Content $log | Select-String 'Console path|Execution mode' | ForEach-Object { $_.Line.Trim() }) -join ' / ' } else { '(no log)' } }
+          foreach ($m in 'exe','dll') {
+            "=== jvm=$m on ${{ matrix.os }}"
+            $log = Join-Path $t "$m.log"; $app = Join-Path $t "t-$m.exe"
+            Copy-Item $jr "$t\editor.exe"; Copy-Item $jr $app
+            @{ java = @{ autoinstall = $false }; jvm = @{ mode = $m; javaArgs = "-cp $t\t.jar T" }; log = @{ file = $log; overwrite = $true } } | ConvertTo-Json -Depth 5 | Set-Content "$t\$m.json" -Encoding ascii
+            & "$t\editor.exe" "-Xjr:edit=$app" "-Xjr:resource.RCDATA.JRC=$t\$m.json" | Out-Null
+            if ($LASTEXITCODE) { throw "stamping $m failed" }
+            # (a) the runner's own shell, through cmd with a timeout
+            Remove-Item "$t\o-*" -ErrorAction SilentlyContinue
+            $rc = Timed 'cmd.exe' "/c `"$app a exit=7 > $t\o-out.txt 2> $t\o-err.txt`""
+            $out = Get-Content "$t\o-out.txt" -Raw; $err = Get-Content "$t\o-err.txt" -Raw
+            Check ($rc -eq 7) "(a) exit code 7 passes through cmd (got $rc)"
+            Check ($out -match 'T stdout line' -and $out -notmatch 'stderr' -and $err -match 'T stderr line' -and $err -notmatch 'stdout') '(a) > and 2> split stdout and stderr'
+            "  log: $(PathLine $log)"
+            $rc = Timed 'cmd.exe' "/c `"$app a | findstr /n . > $t\o-pipe.txt`""
+            Check ((Get-Content "$t\o-pipe.txt" -Raw) -match '1:T stdout line') '(a) a pipe carries stdout'
+            $o = & $app a exit=5 2>&1
+            Check ($LASTEXITCODE -eq 5 -and ($o -join ' ') -match 'T stdout line') '(a) pwsh: exit code 5 and output'
+            "  log: $(PathLine $log)"
+            # (b) a new console (no -NoNewWindow), exit 0
+            Remove-Item "$app.result.txt", $log -ErrorAction SilentlyContinue
+            $p = Start-Process -FilePath $app -ArgumentList 'a exit=0' -PassThru
+            Check ($p.WaitForExit(90000) -and $p.ExitCode -eq 0 -and (Test-Path "$app.result.txt")) '(b) new console: ran, exit 0'
+            $line = PathLine $log
+            "  (b) CONSOLE PATH on ${{ matrix.os }}: $line"
+            if ('${{ matrix.os }}' -eq 'windows-2022') { Check ($line -match 'console of its own') '(b) windows-2022 ignores the policy: console of its own' }
+            # (c) console-less parent (DETACHED_PROCESS javaw capturing output, exit 0)
+            Remove-Item "$app.result.txt", "$t\o-run.txt", $log -ErrorAction SilentlyContinue
+            $java = (Get-Command javaw.exe).Source
+            $rc = [Spawn]::Detached("`"$java`" -cp $t Run $app $t\o-run.txt", $t)
+            $ro = if (Test-Path "$t\o-run.txt") { Get-Content "$t\o-run.txt" -Raw } else { '' }
+            Check ($rc -eq 0 -and $ro -match 'rc=0' -and $ro -match 'T stdout line') "(c) console-less parent: output captured, exit 0 (harness rc=$rc)"
+            "  (c) CONSOLE PATH: $(PathLine $log)"
+          }
+          if ($fail.Count) { throw "failed: $($fail -join '; ')" }
