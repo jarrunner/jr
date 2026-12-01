@@ -72,27 +72,33 @@ On Windows `jvm=dll` has long run the JVM inside the exe. On macOS and Linux it 
 
 ## A GraalVM native image inside jr's process (`native`, Windows)
 
-An app built as a GraalVM native-image shared library (`--shared`, a dll) can run in jr's own process instead of its jar on a JVM: no Java needed on the machine, and jr still brings the exe, the update check, the checksums, the console or GUI handling and the app's icon and version on the Task Manager row. The jar stays in the config as the fallback. Windows only so far; on macOS and Linux a `native` section is ignored with one log line and the jar runs.
+An app built as a GraalVM native-image shared library (`--shared`, a dll) can run in jr's own process instead of its jar on a JVM: no Java needed on the machine, and jr still brings the exe, the update check, the checksums, the console or GUI handling and the app's icon and version on the Task Manager row. jr does not build native images: the library comes from GraalVM's `native-image --shared` run for that platform (jr-maven-plugin's "Native images" section says how to hand it in). The jar stays in the config as the fallback. Windows only so far; on macOS and Linux a `native` section is ignored with one log line and the jar runs.
 
-The config section mirrors the jar's (`jar.sha256` + `jar.sources`):
+Native is enabled per platform, never for all: the config has one entry per platform, keyed with the names the update file uses (`windows-x86_64`, `windows-aarch64`, `macos-arm64`, `macos-x86_64`, `linux-x86_64`, `linux-aarch64`), and an exe takes only the entry of its own platform (an x86_64 exe under emulation on an ARM64 PC is `windows-x86_64`). A platform without an entry runs the jar.
 
 ```
 "native": {
-  "sha256": "<64 hex: of what is downloaded, the zip or the dll>",
-  "sources": [ {"url": "https://.../app-windows-x86_64-1a2b3c4d.dll.zip"} ],
-  "dllSha256": "<optional, 64 hex: of the dll inside, checked once after extraction>",
-  "file": "<optional: the dll inside the zip; default the url's file name without .zip>",
-  "zip": true
+  "verify": "crc32",
+  "platforms": {
+    "windows-x86_64": {
+      "sha256": "<64 hex: of what is downloaded, the zip>",
+      "crc32": "<8 hex: of the dll inside, for the check at every launch>",
+      "dllSha256": "<64 hex: of the dll inside>",
+      "file": "<the dll inside the zip>",
+      "zip": true,
+      "sources": [ {"url": "https://.../app-windows-x86_64-1a2b3c4d.dll.zip"} ]
+    }
+  }
 }
 ```
 
-- A `url` is downloaded on the first run, with jr's progress bar or window, checked against `sha256`, extracted with Windows' `tar.exe` when it ends in `.zip` (or `zip` is true; false forces a plain dll), and moved whole into `%USERPROFILE%\.jr\cache\native\<sha256>\` (`JR_NATIVE_CACHE_DIR` overrides). Later runs use that folder with no network and only compare the dll's size with the record jr wrote (a large dll is not hashed per launch). The url must be `https://`, or `http://127.0.0.1` / `http://localhost` (a local mirror: the checksum pins the content either way).
+- A `url` is downloaded on the first run, with jr's progress bar or window, checked against `sha256`, extracted with Windows' `tar.exe` when it ends in `.zip` (or `zip` is true; false is a plain dll, then `file` is the url's file name), and moved whole into `%USERPROFILE%\.jr\cache\native\<sha256>\` (`JR_NATIVE_CACHE_DIR` overrides). `file` defaults to the url's file name without `.zip`; if it is absent from the zip and the zip has exactly one `.dll`, that one. The url must be `https://`, or `http://127.0.0.1` / `http://localhost` (a local mirror: the checksum pins the content either way).
+- At every launch jr checks the dll as it does the jar (`jar.verify`): `verify` is `crc32` (default: the CRC32 baked into the exe, a few tens of ms for a large dll), `sha256` (against `dllSha256`, about four times slower) or `none` (size only). `-Xjr:native.verify=sha256` is the one-run override. A dll that fails the check is not used (the slot is rebuilt from the download if it can be, else the jar runs).
 - A `path` source (development) is a dll run as it is, nothing downloaded or checked, as for the jar.
-- The slot holds the dll and what the zip carried (keep the zip flat), `.jr-native` (jr's record that the slot is complete) and `.jr-owner` (the app). jr-apputils `NativeCache` (called by `Updater.update()`, or by the app at startup) prunes the app's old slots, keeping one previous; the running slot is found from `JR_NATIVE_DLL`, which jr sets.
+- The slot holds the dll and what the zip carried (keep the zip flat), `.jr-native` (jr's record: file, size, CRC32 and SHA-256 of the dll, written once the slot is complete) and `.jr-owner` (the app). jr-apputils `NativeCache` (called by `Updater.update()`, or by the app at startup) prunes the app's old slots, keeping one previous; the running slot is found from `JR_NATIVE_DLL`, which jr sets.
 - The dll exports `graal_create_isolate` (from `--shared`) and `jr_main(thread, argc, argv)` (UTF-8 arguments: the config's `app.args`, then the command line); an optional `jr_set_exit_callback(thread, void(*)(void))` lets jr log a `System.exit` (GraalVM's exit skips jr's exit hook). The return value of `jr_main` is the exit code. jr never tears the isolate down (it hangs while a daemon thread lives).
 - Fallback: anything that goes wrong before `jr_main` is called (download, checksum, a dll that does not load, a missing entry, no isolate) is one log line and the jar runs on the JVM through the normal path; with no jar configured jr shows its usual error and exits 1. After `jr_main` was called jr never runs the jar.
-- `-Xjr:runtime=jvm` runs the jar for one run even though a native library is configured; `-Xjr:runtime=native` is the default.
-- jr-maven-plugin writes this section (step C of PRP 001W); `-Xjr:native.url=...` and the other `native.*` keys exist as `-Xjr:` overrides too.
+- `-Xjr:runtime=jvm` runs the jar for one run even though a native library is configured; `-Xjr:runtime=native` is the default. `-Xjr:native.url=...` and the other `native.*` keys exist as overrides for the exe's own platform.
 
 ## See also
 

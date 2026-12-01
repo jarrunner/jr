@@ -22,7 +22,9 @@ public class Config {
     String javaType = ""; // "" = not specified, JavaInstall's own default (jre); "jdk" or "jre"
     // PRP-001W: a GraalVM native-image shared library to run in this process instead of the jar, see NativeApp
     String nativeSha256 = "";     // native.sha256: of the download (the zip, or the dll when it is not zipped)
-    String nativeDllSha256 = "";  // native.dllSha256: optional, of the dll itself, checked once after extraction
+    String nativeDllSha256 = "";  // native.dllSha256: of the dll itself (optional): checked after extraction, and per launch when verify=sha256
+    String nativeCrc32 = "";      // native.crc32: of the dll, baked by the plugin: the per-launch check by default
+    String nativeVerify = "";     // native.verify: "" = crc32, or sha256 or none
     String nativeFile = "";       // native.file: the dll inside the zip (default: the url's name without .zip)
     String nativeZip = "";        // native.zip: "true" / "false", "" = by the url ending in .zip
     String nativePath = "";       // a local dll (development): run as it is, nothing downloaded or checked
@@ -91,17 +93,8 @@ public class Config {
                 if (mode != -1) { useJvmDll = mode; Log.info("jvm=" + value); }
                 else Log.warn("Unrecognised jvm mode '" + value + "' (expected dll or exe)");
             }
-            case "native.sha256" -> nativeSha256 = AsciiStr.lower(value);
-            case "native.dllsha256" -> nativeDllSha256 = AsciiStr.lower(value);
-            case "native.file" -> nativeFile = value;
-            case "native.zip" -> nativeZip = isTrue(value) ? "true" : "false";
-            case "native.path" -> { nativePath = value; Log.info("native.path=" + value); }
-            case "native.url" -> { nativeUrls = "u" + value + "\n"; Log.info("native.url=" + value); }
-            case "runtime" -> {
-                var lower = AsciiStr.lower(value);
-                if (lower.equals("jvm") || lower.equals("native")) { runtime = lower; Log.info("runtime=" + lower); }
-                else Log.warn("Unrecognised runtime '" + value + "' (expected jvm or native)");
-            }
+            case "runtime", "native.sha256", "native.crc32", "native.dllsha256", "native.verify", "native.file", "native.zip",
+                 "native.path", "native.url" -> NativeApp.applyKey(this, AsciiStr.lower(key), value);
             case "java.home" -> { javaHome = value; Log.info("java.home=" + value); }
             case "java.version" -> JavaRange.declareVersion(this, value);
             case "java.min" -> { javaKeysSet = true; javaMin = JavaRange.declared(this, key, value); }

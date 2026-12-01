@@ -9,11 +9,11 @@ public final class JrcCheck {
     private static final String SECTIONS = " app java jar native jvm aot log update support localDev ";
     private static final String KEYS =
             " app.id app.name app.version app.args java.version java.min java.preferred java.max java.type java.home java.autoinstall"
-            + " native.sha256 native.dllSha256 native.file native.zip native.sources jar.sha256 jar.crc32 jar.verify jar.sources jvm.mode jvm.vmArgs jvm.javaArgs log.file log.level log.overwrite"
+            + " native.verify native.platforms jar.sha256 jar.crc32 jar.verify jar.sources jvm.mode jvm.vmArgs jvm.javaArgs log.file log.level log.overwrite"
             + " update.url update.channel support.name support.email support.issues support.url ";
-    private static final String[] TEXT = {"app.id", "app.name", "app.version", "java.home", "jar.sha256", "native.sha256", "native.dllSha256", "native.file",
+    private static final String[] TEXT = {"app.id", "app.name", "app.version", "java.home", "jar.sha256",
             "jvm.javaArgs", "log.file", "log.level", "update.url", "update.channel", "support.name", "support.email", "support.issues", "support.url"};
-    private static final String[] BOOL = {"java.autoinstall", "log.overwrite", "native.zip"};
+    private static final String[] BOOL = {"java.autoinstall", "log.overwrite"};
     private static final String[] LIST = {"app.args", "jvm.vmArgs"};
 
     private final StringBuilder errors = new StringBuilder();
@@ -81,7 +81,7 @@ public final class JrcCheck {
         nativeSection(r);
         var src = at(r, "jar.sources");
         if (src == null) {
-            if (at(r, "jvm.javaArgs") == null && at(r, "native.sources") == null) error("nothing to run", ": give jar.sources, native.sources or jvm.javaArgs");
+            if (at(r, "jvm.javaArgs") == null && at(r, "native.platforms") == null) error("nothing to run", ": give jar.sources, native.platforms or jvm.javaArgs");
         } else if (src.kind() != JsonValue.ARRAY || src.size() == 0) {
             error("jar.sources", " must be a non-empty list");
         } else {
@@ -89,30 +89,51 @@ public final class JrcCheck {
         }
     }
 
-    /** PRP-001W: native.sources is a non-empty list of {url} or {path}; a download needs native.sha256. */
+    private static final String PLATFORMS = " windows-x86_64 windows-aarch64 macos-arm64 macos-x86_64 macos-universal linux-x86_64 linux-aarch64 ";
+
+    /** PRP-001W: native.platforms is an object keyed by platform; each entry is shaped like the jar (sha256 + sources). */
     private void nativeSection(JsonValue r) {
-        var src = at(r, "native.sources");
-        if (src == null) return;
-        if (src.kind() != JsonValue.ARRAY || src.size() == 0) {
-            error("native.sources", " must be a non-empty list");
+        var verify = at(r, "native.verify");
+        if (verify != null && !"crc32".equals(verify.str()) && !"sha256".equals(verify.str()) && !"none".equals(verify.str())) {
+            error("native.verify", " must be \"crc32\", \"sha256\" or \"none\"");
+        }
+        var all = at(r, "native.platforms");
+        if (all == null) return;
+        if (all.kind() != JsonValue.OBJECT || all.size() == 0) {
+            error("native.platforms", " must be an object with one entry per platform");
             return;
         }
-        var sha = at(r, "native.sha256");
-        if (sha != null && sha.str() != null && !hex64(sha.str())) error("native.sha256", " must be 64 hex characters");
-        var dll = at(r, "native.dllSha256");
-        if (dll != null && dll.str() != null && !hex64(dll.str())) error("native.dllSha256", " must be 64 hex characters");
+        for (var i = 0; i < all.size(); i++) {
+            var plat = all.keyAt(i);
+            if (!PLATFORMS.contains(" " + plat + " ")) error("native.platforms." + plat, ": not a platform (" + PLATFORMS.strip() + ")");
+            platformEntry(plat, all.at(i));
+        }
+    }
+
+    private void platformEntry(String plat, JsonValue e) {
+        var at = "native.platforms." + plat;
+        var src = e.get("sources");
+        var sha = e.get("sha256");
+        if (e.kind() != JsonValue.OBJECT || src == null || src.kind() != JsonValue.ARRAY || src.size() == 0) {
+            error(at, " needs a non-empty list of sources");
+            return;
+        }
+        if (sha != null && (sha.str() == null || !hex64(sha.str()))) error(at + ".sha256", " must be 64 hex characters");
+        var dll = e.get("dllSha256");
+        if (dll != null && (dll.str() == null || !hex64(dll.str()))) error(at + ".dllSha256", " must be 64 hex characters");
+        var crc = e.get("crc32");
+        if (crc != null && (crc.str() == null || crc.str().length() != 8 || !hex(crc.str()))) error(at + ".crc32", " must be 8 hex characters");
         for (var i = 0; i < src.size(); i++) {
             var s = src.at(i);
             var url = s.get("url");
             if (s.kind() != JsonValue.OBJECT || (url != null ? 1 : 0) + (s.get("path") != null ? 1 : 0) != 1 || s.at(0).str() == null) {
-                error("native.sources", ": each entry must have exactly one of url or path, as text");
+                error(at + ".sources", ": each entry must have exactly one of url or path, as text");
             } else if (url != null) {
-                if (!NativeApp.urlAllowed(url.str())) error("native.sources url", " must be an https:// address");
-                if (sha == null) error("native.sha256", " is required to download the native library");
+                if (!NativeApp.urlAllowed(url.str())) error(at + ".sources url", " must be an https:// address");
+                if (sha == null) error(at + ".sha256", " is required to download the native library");
             }
         }
     }
-
     private void source(JsonValue s, JsonValue sha) {
         var maven = s.get("maven");
         var url = s.get("url");

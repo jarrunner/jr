@@ -68,14 +68,18 @@ public final class JrcJson {
         if (c.sources.isEmpty() && lastPath != null) c.applyKey("java.args", "-jar " + WinQuote.quote(lastPath));
     }
 
-    /** PRP-001W: the native section, shaped like the jar's (sha256 + sources). A path whose file exists is the dll as it
+    /** PRP-001W: native.platforms.<platform> (windows-x86_64, windows-aarch64, ...), each shaped like the jar (sha256 + sources). A path whose file exists is the dll as it
      *  is (development: no download, no check); url entries are downloaded, in order, and pinned by native.sha256. */
     private static void applyNative(JsonValue r, Config c) {
-        text(c, "native.sha256", r.path("native", "sha256"));
-        text(c, "native.dllSha256", r.path("native", "dllSha256"));
-        text(c, "native.file", r.path("native", "file"));
-        text(c, "native.zip", r.path("native", "zip"));
-        var sources = r.path("native", "sources");
+        text(c, "native.verify", r.path("native", "verify"));
+        var e = r.path("native", "platforms", NativeApp.platform()); // only this exe's own platform; none: the jar runs
+        if (e == null) return;
+        text(c, "native.sha256", e.get("sha256"));
+        text(c, "native.crc32", e.get("crc32"));
+        text(c, "native.dllSha256", e.get("dllSha256"));
+        text(c, "native.file", e.get("file"));
+        text(c, "native.zip", e.get("zip"));
+        var sources = e.get("sources");
         for (var i = 0; sources != null && i < sources.size(); i++) {
             var s = sources.at(i);
             if (s.get("path") != null) {

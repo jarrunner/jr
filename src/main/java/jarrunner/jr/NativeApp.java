@@ -27,6 +27,27 @@ public final class NativeApp {
     /** Why the last {@link #run} returned null. */
     static String reason = "";
 
+    /** This exe's own platform, as the plugin names it in the update file: windows-x86_64 or windows-aarch64. It is the
+     *  EXE's architecture (a dll must match the process), not the machine's: an x64 exe under emulation on ARM64 is x86_64. */
+    static String platform() {
+        return JavaHomeProbe.selfMachine() == WinApi.IMAGE_FILE_MACHINE_ARM64 ? "windows-aarch64" : "windows-x86_64";
+    }
+
+    /** The native.* and runtime keys of Config.applyKey (lower case). */
+    static void applyKey(Config c, String key, String value) {
+        switch (key) {
+            case "native.sha256" -> c.nativeSha256 = AsciiStr.lower(value);
+            case "native.crc32" -> c.nativeCrc32 = AsciiStr.lower(value);
+            case "native.dllsha256" -> c.nativeDllSha256 = AsciiStr.lower(value);
+            case "native.file" -> c.nativeFile = value;
+            case "native.zip" -> c.nativeZip = AsciiStr.equalsIgnoreCase(value, "true") ? "true" : "false";
+            case "native.path" -> c.nativePath = value;
+            case "native.url" -> c.nativeUrls = "u" + value + "\n";
+            case "native.verify" -> c.nativeVerify = AsciiStr.lower(value);
+            default -> c.runtime = AsciiStr.lower(value); // "runtime": jvm, or native
+        }
+    }
+
     /** An https address, or http to this machine itself (a local mirror, for tests): the SHA-256 pins the content either way. */
     static boolean urlAllowed(String url) {
         return url != null && (url.startsWith("https://") || loopback(url, "http://127.0.0.1") || loopback(url, "http://localhost"));
@@ -143,7 +164,7 @@ public final class NativeApp {
             return null;
         }
         var slot = j(root, "\\", sha, "", "");
-        var cached = fromSlot(slot);
+        var cached = fromSlot(config, slot);
         if (cached != null) {
             note("cached: ", cached);
             return cached;
@@ -158,7 +179,7 @@ public final class NativeApp {
                 continue;
             }
             if (fetch(config, url, sha, root, slot, hasConsole, guiMode)) {
-                var made = fromSlot(slot);
+                var made = fromSlot(config, slot);
                 if (made != null) return made;
                 reason = j("the slot ", slot, " is not usable", "", "");
             }
@@ -168,14 +189,28 @@ public final class NativeApp {
     }
 
     /** The dll of a complete slot, or null: the record must be there and the dll must have the recorded size. */
-    private static String fromSlot(String slot) {
+    private static String fromSlot(Config config, String slot) {
         var record = FileIo.readAll(j(slot, "\\.jr-native", "", "", ""));
         if (record == null) return null;
+        // "<file> <size> <crc32> <sha256>", split from the end (the file name may hold spaces)
         var line = record.strip();
-        var space = line.lastIndexOf(' ');
-        if (space <= 0) return null;
-        var dll = j(slot, "\\", line.substring(0, space), "", "");
-        return FileIo.exists(dll) && Atoi.parse(line.substring(space + 1)) == FileInfo.size(dll) ? dll : null;
+        var s3 = line.lastIndexOf(' ');
+        var s2 = s3 < 1 ? -1 : line.lastIndexOf(' ', s3 - 1);
+        var s1 = s2 < 1 ? -1 : line.lastIndexOf(' ', s2 - 1);
+        if (s1 <= 0) return null;
+        var dll = j(slot, "\\", line.substring(0, s1), "", "");
+        if (!FileIo.exists(dll) || Atoi.parse(line.substring(s1 + 1, s2)) != FileInfo.size(dll)) return null;
+        // The per-launch check, as for the jar: crc32 by default (the exe's baked value, else the record's), sha256 when
+        // asked, none reads nothing. The size above is always compared.
+        var mode = config.nativeVerify;
+        if (mode.equals("none")) return dll;
+        var sha = mode.equals("sha256");
+        var expected = sha ? (config.nativeDllSha256.isEmpty() ? line.substring(s3 + 1) : config.nativeDllSha256)
+                : (config.nativeCrc32.isEmpty() ? line.substring(s2 + 1, s3) : config.nativeCrc32);
+        var actual = sha ? Sha256.ofFile(dll) : Crc32.ofFile(dll);
+        if (actual != null && AsciiStr.equalsIgnoreCase(actual, expected)) return dll;
+        Log.warn(j("native: ", dll, " has changed since it was verified (", sha ? "SHA-256" : "CRC32", ")"));
+        return null;
     }
 
     private static boolean fetch(Config config, String url, String sha, String root, String slot, boolean hasConsole, boolean guiMode) {
@@ -218,19 +253,20 @@ public final class NativeApp {
             return failBuild(tmp, j("could not move the download into ", tmp, "", "", ""));
         }
         var dll = j(tmp, "\\", file, "", "");
-        if (!config.nativeDllSha256.isEmpty()) {
-            var own = Sha256.ofFile(dll);
-            if (own == null || !AsciiStr.equalsIgnoreCase(own, config.nativeDllSha256)) {
-                return failBuild(tmp, j(file, " is not native.dllSha256: ", String.valueOf(own), "", ""));
-            }
-            note("dll checksum verified", "");
+        var own = Sha256.ofFile(dll);
+        var crc = Crc32.ofFile(dll);
+        if (own == null || crc == null || (!config.nativeDllSha256.isEmpty() && !AsciiStr.equalsIgnoreCase(own, config.nativeDllSha256))) {
+            return failBuild(tmp, j(file, " is not native.dllSha256: ", String.valueOf(own), "", ""));
+        }
+        if (!config.nativeCrc32.isEmpty() && !AsciiStr.equalsIgnoreCase(crc, config.nativeCrc32)) {
+            return failBuild(tmp, j(file, " is not native.crc32: ", crc, "", ""));
         }
         FileIo.writeAll(j(tmp, "\\.jr-owner", "", "", ""), j(config.appId.isEmpty() ? ExeInfo.baseNameNoExt() : config.appId, "\n", "", "", ""));
-        FileIo.writeAll(j(tmp, "\\.jr-native", "", "", ""), j(file, " ", String.valueOf(FileInfo.size(dll)), "\n", ""));
+        FileIo.writeAll(j(tmp, "\\.jr-native", "", "", ""), j(file, " ", String.valueOf(FileInfo.size(dll)), j(" ", crc, " ", own, "\n"), ""));
         // A slot that is there but not complete (no record, wrong size) is a leftover: clear it. Complete ones never get here.
         if (FileIo.exists(slot)) Dirs.removeDirTree(slot);
         if (WinApi.moveFileExW(tmp, slot, 0) == 0) {
-            if (fromSlot(slot) != null) { // another launch of this app finished first: use its slot
+            if (fromSlot(config, slot) != null) { // another launch of this app finished first: use its slot
                 Dirs.removeDirTree(tmp);
                 return true;
             }
