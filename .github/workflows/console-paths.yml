@@ -119,7 +119,7 @@ jobs:
             $java = (Get-Command javaw.exe).Source
             $rc = [Spawn]::Detached("`"$java`" -cp $t Run $app $t\o-run.txt", $t)
             $ro = if (Test-Path "$t\o-run.txt") { Get-Content "$t\o-run.txt" -Raw } else { '' }
-            Check ($rc -eq 0 -and $ro -match 'rc=0' -and $ro -match 'T stdout line') "(c) console-less parent: output captured, exit 0 (harness rc=$rc)"
+            Check ($rc -eq 0 -and $ro -match 'rc=0' -and (Test-Path "$app.result.txt") -and ($m -eq 'exe' -or $ro -match 'T stdout line')) "(c) console-less parent: app ran, exit 0 (stdout captured too for dll; with jvm=exe the GUI-mode javaw child gets no stdout, as before this change) (harness rc=$rc)"
             "  (c) CONSOLE PATH: $(PathLine $log)"
           }
           if ($fail.Count) { throw "failed: $($fail -join '; ')" }
