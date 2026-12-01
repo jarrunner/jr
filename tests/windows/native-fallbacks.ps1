@@ -42,7 +42,18 @@ try {
   Set-Content bad.json '{"native":{"platforms":{"beos-x86":{"sources":[{"url":"https://x/y.zip"}]}}},"jar":{"sources":[{"path":"h.jar"}]}}'
   $chk = & $Jr '-Xjr:check-config=bad.json' 2>&1 | Out-String
   if ($chk -notmatch 'not a platform') { throw "the validator accepted an unknown platform: $chk" }
-  'native section without GraalVM: every fallback ran the jar, the validator refuses an unknown platform'
+  # native urls: https, or http to this machine itself (as the runtime allows); plain http elsewhere and look-alike hosts are refused
+  foreach ($u in 'http://127.0.0.1:8099/x.zip', 'http://localhost/x.zip') {
+    Set-Content ok.json ('{"native":{"platforms":{"windows-x86_64":{"sha256":"' + ('0' * 64) + '","sources":[{"url":"' + $u + '"}]}}},"jar":{"sources":[{"path":"h.jar"}]}}')
+    $c = & $Jr '-Xjr:check-config=ok.json' 2>&1 | Out-String
+    if ($c -match 'https://') { throw "the validator refused loopback http $u : $c" }
+  }
+  foreach ($u in 'http://example.com/x.zip', 'http://127.0.0.1.evil.com/x.zip') {
+    Set-Content no.json ('{"native":{"platforms":{"windows-x86_64":{"sha256":"' + ('0' * 64) + '","sources":[{"url":"' + $u + '"}]}}},"jar":{"sources":[{"path":"h.jar"}]}}')
+    $c = & $Jr '-Xjr:check-config=no.json' 2>&1 | Out-String
+    if ($c -notmatch 'https://') { throw "the validator accepted plain http $u : $c" }
+  }
+  'native section without GraalVM: every fallback ran the jar, the validator refuses an unknown platform and plain http, accepts loopback http'
 } finally {
   if ($web) { Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue }
   Pop-Location

@@ -99,6 +99,7 @@ Native is enabled per platform, never for all: the config has one entry per plat
 - The dll exports `graal_create_isolate` (from `--shared`) and `jr_main(thread, argc, argv)` (UTF-8 arguments: the config's `app.args`, then the command line); an optional `jr_set_exit_callback(thread, void(*)(void))` lets jr log a `System.exit` (GraalVM's exit skips jr's exit hook). The return value of `jr_main` is the exit code. jr never tears the isolate down (it hangs while a daemon thread lives).
 - Fallback: anything that goes wrong before `jr_main` is called (download, checksum, a dll that does not load, a missing entry, no isolate) is one log line and the jar runs on the JVM through the normal path; with no jar configured jr shows its usual error and exits 1. After `jr_main` was called jr never runs the jar.
 - `-Xjr:runtime=jvm` runs the jar for one run even though a native library is configured; `-Xjr:runtime=native` is the default. `-Xjr:native.url=...` and the other `native.*` keys exist as overrides for the exe's own platform.
+- Licence: binaries built with Oracle GraalVM are under the GraalVM Free Terms and Conditions (free redistribution, no fee may be charged for them or for a product that bundles them). Anyone who charges for an app should build it with GraalVM Community Edition instead.
 
 ## See also
 
