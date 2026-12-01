@@ -70,6 +70,30 @@ The update file has channels. An exe follows the channel named in its config (`u
 
 On Windows `jvm=dll` has long run the JVM inside the exe. On macOS and Linux it does now too, through the JDK's libjli. On macOS it is the default (tested on an Apple silicon Mac, 2026-10-11); `jvmMode` `exe` (or `-Xjr:jvm=exe`) starts Java as a child instead. On Linux it is used when asked for (`jvmMode` `dll`). It is what a Mac app wants, because the Dock tile, the bundle id and Finder's "open with" then belong to the app's process. When in-process start is not possible (no libjli in that Java, or on Linux an `LD_LIBRARY_PATH` that would make libjli restart the program), jr starts Java as a child as before and says why in its log.
 
+## A GraalVM native image inside jr's process (`native`, Windows)
+
+An app built as a GraalVM native-image shared library (`--shared`, a dll) can run in jr's own process instead of its jar on a JVM: no Java needed on the machine, and jr still brings the exe, the update check, the checksums, the console or GUI handling and the app's icon and version on the Task Manager row. The jar stays in the config as the fallback. Windows only so far; on macOS and Linux a `native` section is ignored with one log line and the jar runs.
+
+The config section mirrors the jar's (`jar.sha256` + `jar.sources`):
+
+```
+"native": {
+  "sha256": "<64 hex: of what is downloaded, the zip or the dll>",
+  "sources": [ {"url": "https://.../app-windows-x86_64-1a2b3c4d.dll.zip"} ],
+  "dllSha256": "<optional, 64 hex: of the dll inside, checked once after extraction>",
+  "file": "<optional: the dll inside the zip; default the url's file name without .zip>",
+  "zip": true
+}
+```
+
+- A `url` is downloaded on the first run, with jr's progress bar or window, checked against `sha256`, extracted with Windows' `tar.exe` when it ends in `.zip` (or `zip` is true; false forces a plain dll), and moved whole into `%USERPROFILE%\.jr\cache\native\<sha256>\` (`JR_NATIVE_CACHE_DIR` overrides). Later runs use that folder with no network and only compare the dll's size with the record jr wrote (a large dll is not hashed per launch). The url must be `https://`, or `http://127.0.0.1` / `http://localhost` (a local mirror: the checksum pins the content either way).
+- A `path` source (development) is a dll run as it is, nothing downloaded or checked, as for the jar.
+- The slot holds the dll and what the zip carried (keep the zip flat), `.jr-native` (jr's record that the slot is complete) and `.jr-owner` (the app). jr-apputils `NativeCache` (called by `Updater.update()`, or by the app at startup) prunes the app's old slots, keeping one previous; the running slot is found from `JR_NATIVE_DLL`, which jr sets.
+- The dll exports `graal_create_isolate` (from `--shared`) and `jr_main(thread, argc, argv)` (UTF-8 arguments: the config's `app.args`, then the command line); an optional `jr_set_exit_callback(thread, void(*)(void))` lets jr log a `System.exit` (GraalVM's exit skips jr's exit hook). The return value of `jr_main` is the exit code. jr never tears the isolate down (it hangs while a daemon thread lives).
+- Fallback: anything that goes wrong before `jr_main` is called (download, checksum, a dll that does not load, a missing entry, no isolate) is one log line and the jar runs on the JVM through the normal path; with no jar configured jr shows its usual error and exits 1. After `jr_main` was called jr never runs the jar.
+- `-Xjr:runtime=jvm` runs the jar for one run even though a native library is configured; `-Xjr:runtime=native` is the default.
+- jr-maven-plugin writes this section (step C of PRP 001W); `-Xjr:native.url=...` and the other `native.*` keys exist as `-Xjr:` overrides too.
+
 ## See also
 
 - [guide.md](guide.md), building an exe with jr-maven-plugin and publishing releases.

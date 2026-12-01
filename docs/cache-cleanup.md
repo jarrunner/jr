@@ -47,3 +47,7 @@ macOS and Linux:
 ```
 for d in ~/.jr/cache/jars/*/; do o=$(ls "$d"*.jr-owner 2>/dev/null | head -1); printf '%s  %s  %s  %s\n' "$(basename "$d" | cut -c1-12)" "$( [ -n "$o" ] && head -1 "$o" || echo '(none)')" "$(stat -c %y "${o:-$d}" 2>/dev/null | cut -d. -f1 || stat -f %Sm "${o:-$d}")" "$(du -sm "$d" | cut -f1) MB"; done | sort -k2,3
 ```
+
+## The native cache
+
+An app that runs a GraalVM native image (docs/apps.md, "A GraalVM native image inside jr's process") keeps it in `%USERPROFILE%\.jr\cache\native\<sha256>\` (`JR_NATIVE_CACHE_DIR`), one folder per version: the dll, `.jr-native` (jr's record that the folder is complete) and `.jr-owner` (the app, first line). jr-apputils `NativeCache` prunes it by the same rules as the jar cache (this page's steps apply unchanged: list, keep the newest and one previous per owner, delete files before the folder, never recursively, leave a slot that holds anything else or whose dll is in use). Folders named `.tmp-*` and files `<sha256>.part` in the root are a download in progress or its leftover.
