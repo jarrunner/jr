@@ -123,3 +123,4 @@ jobs:
             "  (c) CONSOLE PATH: $(PathLine $log)"
           }
           if ($fail.Count) { throw "failed: $($fail -join '; ')" }
+          exit 0
