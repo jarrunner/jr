@@ -10,9 +10,6 @@ import org.teavm.interop.Import;
 public final class PosixApi {
     private PosixApi() {}
 
-    /** {@code extern void exit(int __status)} - stdlib.h:790 */
-    @Import(name = "exit") public static native void exit(int __status);
-
     /** {@code extern char *getenv(const char *__name)} - stdlib.h:807 */
     @Import(name = "getenv") @Fails("NULL") @CType("char") public static native Address getenv(@CType("char") Address __name);
 

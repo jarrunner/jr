@@ -7,13 +7,12 @@
 
   <description>jr, a Java/TeaVM launcher that picks java.exe/javaw.exe (or posix_spawn's java on Linux/macOS), reads the config baked into its exe, manages an AOT cache, and auto-installs a matching JDK on Windows. Supersedes jr_legacy_c, the original C implementation, as the primary implementation - see this repo's CLAUDE.md for the platform decision.</description>
   <properties>
-    <maven.compiler.source>21</maven.compiler.source>
-    <maven.compiler.target>21</maven.compiler.target>
+    <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <!-- TeaVM from the jarrunner/teavm fork (branch 0.16.0-jr): upstream 0.16.0 plus the C-backend fixes that
+    <!-- TeaVM from the jarrunner/teavm fork (branch 0.17.0-jr): upstream 0.17.0 plus the C-backend fixes that
          postprocess.ps1 used to patch into the generated C (PRP-37). Built with -Pteavm.publish.groupId. -->
     <teavm.groupId>io.github.jarrunner.teavm</teavm.groupId>
-    <teavm.version>0.16.0-jr.1</teavm.version>
+    <teavm.version>0.17.0-jr.1</teavm.version>
     <!-- The native build (profile windows): teavm-c-maven-plugin (repo jarrunner/teavm-c-maven-plugin) compiles TeaVM's C. -->
     <teavmc.version>1.0.0</teavmc.version>
     <jr.src>src/main/java</jr.src>
@@ -114,7 +113,7 @@
           <plugin>
             <groupId>org.codehaus.mojo</groupId>
             <artifactId>exec-maven-plugin</artifactId>
-            <version>3.6.4</version>
+            <version>3.8.0</version>
             <configuration>
               <executable>${project.build.directory}/jr-icon-editor.exe</executable>
               <skip>${jr.noicon}</skip>
@@ -186,7 +185,7 @@
           <plugin>
             <groupId>org.codehaus.mojo</groupId>
             <artifactId>build-helper-maven-plugin</artifactId>
-            <version>3.6.0</version>
+            <version>3.9.0</version>
             <executions>
               <execution>
                 <id>os-sources</id>
@@ -250,7 +249,7 @@
           <plugin>
             <groupId>org.codehaus.mojo</groupId>
             <artifactId>build-helper-maven-plugin</artifactId>
-            <version>3.6.0</version>
+            <version>3.9.0</version>
             <executions>
               <execution>
                 <id>os-sources</id>
@@ -308,7 +307,7 @@
           <plugin>
             <groupId>org.codehaus.mojo</groupId>
             <artifactId>exec-maven-plugin</artifactId>
-            <version>3.6.4</version>
+            <version>3.8.0</version>
             <configuration><executable>codesign</executable></configuration>
             <executions>
               <!-- the generated bindings' static asserts, checked against the real macOS SDK before anything is built -->
@@ -354,7 +353,7 @@
       <plugin>
         <groupId>org.codehaus.mojo</groupId>
         <artifactId>build-helper-maven-plugin</artifactId>
-        <version>3.6.0</version>
+        <version>3.9.0</version>
         <executions>
           <execution>
             <id>checks-source</id>
@@ -367,7 +366,7 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-compiler-plugin</artifactId>
-        <version>3.14.0</version>
+        <version>3.16.0</version>
         <configuration>
           <annotationProcessorPaths>
             <path>

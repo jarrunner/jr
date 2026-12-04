@@ -39,6 +39,6 @@ Add `macos` to the plugin's `platforms` to get, from the same `mvn package` (on 
 
 On a Mac with Xcode or the Command Line Tools, JDK 25 and Maven: `cd jr && mvn package`. The `macos` profile is active by itself on a Mac. It first checks the generated bindings against the real macOS SDK (clang on `bindings/posix/verify-posix-macos_*.c`), then compiles the POSIX sources (`src/main/java-posix`) with the macOS `Os` (`src/main/java-macos`) and the macOS bindings, has TeaVM write the C, and has [teavm-c-maven-plugin](https://github.com/jarrunner/teavm-c-maven-plugin) build `dist/jr-macos-arm64`, `dist/jr-macos-x86_64` and the universal `dist/jr-macos`, each signed ad hoc. `-Dchecks` makes the checks build into `dist-checks/`.
 
-TeaVM 0.16 handles macOS in its own C runtime (`<uchar.h>` and the fiber timers), so nothing is patched or shimmed.
+Since 0.16, TeaVM handles macOS in its own C runtime (`<uchar.h>` and the fiber timers), so nothing is patched or shimmed.
 
 Releases (and a manual run of the workflow) build and test the macOS binaries on GitHub's `macos-latest` runner (`.github/workflows/release.yml`, job `macos`): signatures, both architectures, the x86_64 slice under Rosetta, and the checks build.

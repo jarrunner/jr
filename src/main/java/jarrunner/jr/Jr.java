@@ -83,14 +83,14 @@ public final class Jr {
             Log.error(opts.error);
             Ui.error(hasConsole, "Invalid jr Option", opts.error);
             Log.close();
-            WinApi.exit(1);
+            System.exit(1);
             return;
         }
 
         if (opts.jsonDump != null || opts.checkConfig != null) {
             var code = opts.jsonDump != null ? JsonDump.run(opts.jsonDump) : JsonDump.check(opts.checkConfig);
             Log.close();
-            WinApi.exit(code);
+            System.exit(code);
             return;
         }
 
@@ -107,7 +107,7 @@ public final class Jr {
                 Stderr.print(withNewline);
             }
             Log.close();
-            WinApi.exit(result.ok() ? 0 : 1);
+            System.exit(result.ok() ? 0 : 1);
             return;
         }
         if (opts.stamp.hasEdits()) {
@@ -115,7 +115,7 @@ public final class Jr {
                     "Resource and signing options (-Xjr:icon, -Xjr:version..., -Xjr:sign...) need a target:\n"
                             + "-Xjr:make=<new.exe> (a copy of this exe) or -Xjr:edit=<existing.exe>.");
             Log.close();
-            WinApi.exit(1);
+            System.exit(1);
             return;
         }
 
@@ -129,7 +129,7 @@ public final class Jr {
                         ? "What jr would do on this computer, and why. Nothing was changed." : "What jr repaired.", text, "");
             }
             Log.close();
-            WinApi.exit(0);
+            System.exit(0);
             return;
         }
 
@@ -138,7 +138,7 @@ public final class Jr {
             Log.error(msg);
             Ui.error(hasConsole, "Invalid jr Config", msg);
             Log.close();
-            WinApi.exit(1);
+            System.exit(1);
             return;
         }
 
@@ -161,7 +161,7 @@ public final class Jr {
             }
             if (opts.batch) Stderr.out(UpdateResult.json(status, config.appVersion, latest, said));
             Log.close();
-            WinApi.exit(code);
+            System.exit(code);
             return;
         }
 
@@ -174,7 +174,7 @@ public final class Jr {
             Help.show(hasConsole, exeBaseName, javaExeName, displayJavaPath, configLabel(config),
                     useJvmDll ? 1 : 0);
             Log.close();
-            WinApi.exit(opts.help ? 0 : 1);
+            System.exit(opts.help ? 0 : 1);
             return;
         }
 
@@ -186,7 +186,7 @@ public final class Jr {
                 if (code != null) {
                     Log.info("Native library returned: " + code);
                     Log.close();
-                    WinApi.exit(code);
+                    System.exit(code);
                     return;
                 }
             }
@@ -196,7 +196,7 @@ public final class Jr {
                 Log.error(msg);
                 Ui.error(hasConsole, "Application Download", msg);
                 Log.close();
-                WinApi.exit(1);
+                System.exit(1);
                 return;
             }
         }
@@ -208,7 +208,7 @@ public final class Jr {
                         + "Use " + replacement + " instead. See -Xjr:help.";
                 Ui.error(hasConsole, "Invalid jr Option", msg);
                 Log.close();
-                WinApi.exit(1);
+                System.exit(1);
                 return;
             }
         }
@@ -220,13 +220,13 @@ public final class Jr {
             if (!config.javaArgs.isBlank()) {
                 Ui.error(hasConsole, "Invalid jr Config", "Set java.args or run.url/run.maven, not both.");
                 Log.close();
-                WinApi.exit(1);
+                System.exit(1);
                 return;
             }
             var jar = RemoteJar.resolve(config, hasConsole, guiMode);
             if (jar == null) {
                 Log.close();
-                WinApi.exit(1);
+                System.exit(1);
                 return;
             }
             config.javaArgs = "-jar " + WinQuote.quote(jar);
@@ -239,7 +239,7 @@ public final class Jr {
         var java = JavaResolve.resolve(config, javaExeName, hasConsole, guiMode, assumeYes);
         if (java == null) {
             Log.close();
-            WinApi.exit(1);
+            System.exit(1);
             return;
         }
         Launch.config = config;

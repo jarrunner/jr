@@ -37,7 +37,7 @@ public final class PosixJr {
         if (opts.error != null) {
             Ui.error(true, "Invalid jr Option", opts.error);
             Log.close();
-            PosixApi.exit(1);
+            System.exit(1);
             return;
         }
 
@@ -60,14 +60,14 @@ public final class PosixJr {
             }
             if (opts.batch) Stderr.out(UpdateResult.json(status, config.appVersion, latest, said));
             Log.close();
-            PosixApi.exit(code);
+            System.exit(code);
             return;
         }
 
         if (opts.install) { // PRP-42: the .app and the command link, from what this binary carries
             var code = AppBundle.install(config);
             Log.close();
-            PosixApi.exit(code);
+            System.exit(code);
             return;
         }
 
@@ -76,14 +76,14 @@ public final class PosixJr {
             var displayJavaPath = JavaFinder.findInPath(javaExeName);
             Help.show(exeBaseName, javaExeName, displayJavaPath, config.embedded);
             Log.close();
-            PosixApi.exit(opts.help ? 0 : 1);
+            System.exit(opts.help ? 0 : 1);
             return;
         }
 
         if (config.loadError != null) {
             Ui.error(true, "Invalid jr Config", "The app's config could not be read:\n" + config.loadError);
             Log.close();
-            PosixApi.exit(1);
+            System.exit(1);
             return;
         }
 
@@ -93,13 +93,13 @@ public final class PosixJr {
             if (!config.javaArgs.isBlank()) {
                 Ui.error(true, "Invalid jr Config", "Set java.args or run.url/run.maven, not both.");
                 Log.close();
-                PosixApi.exit(1);
+                System.exit(1);
                 return;
             }
             var jar = RemoteJar.resolve(config);
             if (jar == null) {
                 Log.close();
-                PosixApi.exit(1);
+                System.exit(1);
                 return;
             }
             config.javaArgs = "-jar " + JrcJson.quote(jar);
@@ -110,7 +110,7 @@ public final class PosixJr {
         var resolved = resolveJava(config, javaExeName, opts.assumeYes);
         if (resolved == null) {
             Log.close();
-            PosixApi.exit(1);
+            System.exit(1);
             return;
         }
         var javaPath = resolved[0];
@@ -127,13 +127,13 @@ public final class PosixJr {
             var code = JliLauncher.tryLaunch(javaPath, jvmArgs);
             if (code != null) {
                 Log.close();
-                PosixApi.exit(code);
+                System.exit(code);
                 return;
             }
         }
         var result = ProcessLauncher.launch(javaPath, jvmArgs);
         Log.close();
-        PosixApi.exit(result.started ? result.exitCode : 1);
+        System.exit(result.started ? result.exitCode : 1);
     }
 
     /** PRP-31: {java path, major}. An explicit java.home is used as given (a warning if its version is outside the

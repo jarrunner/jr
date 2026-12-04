@@ -10,9 +10,6 @@ import org.teavm.interop.Import;
 public final class WinApi {
     private WinApi() {}
 
-    /** {@code void exit(int _Code)} - stdlib.h:242 */
-    @Import(name = "exit") public static native void exit(int _Code);
-
     /** {@code int fputs(const char *restrict _Str, FILE *restrict _File)} - stdio.h:525 */
     @Import(name = "fputs") public static native int fputs(@CType("char") Address _Str, @CType("struct _iobuf") Address _File);
 
@@ -71,8 +68,8 @@ public final class WinApi {
     /** {@code WINBOOL ShowWindow(HWND hWnd, int nCmdShow)} - winuser.h:2213 */
     @Import(name = "ShowWindow") public static native int showWindow(@CType("struct HWND__") Address hWnd, int nCmdShow);
 
-    /** {@code DWORD GetConsoleProcessList(LPDWORD lpdwProcessList, DWORD dwProcessCount)} - wincon.h; returns the number of processes attached to the console, 0 when there is none */
-    @Import(name = "GetConsoleProcessList") public static native int getConsoleProcessList(@CType("int32") Address lpdwProcessList, int dwProcessCount);
+    /** {@code DWORD GetConsoleProcessList(LPDWORD process_list, DWORD process_count)} - consoleapi3.h:137 */
+    @Import(name = "GetConsoleProcessList") public static native int getConsoleProcessList(@CType("int32") Address process_list, int process_count);
 
     /** {@code WINBOOL FreeConsole()} - consoleapi.h:51 */
     @Import(name = "FreeConsole") public static native int freeConsole();

@@ -13,7 +13,6 @@
 # INVALID_HANDLE_VALUE); it becomes @Fails("V") and NC10 makes every caller test the result against V before using
 # it (PRP-35 phase 8). Left out: GetStdHandle (fails with either), GetConsoleWindow (NULL is "no console", a state).
 # --- functions (C name, Java name) ---
-exit exit
 fputs fputs
 fflush fflush
 fclose fclose
@@ -28,6 +27,7 @@ QueryPerformanceCounter queryPerformanceCounter
 QueryPerformanceFrequency queryPerformanceFrequency
 GetConsoleWindow getConsoleWindow
 ShowWindow showWindow
+GetConsoleProcessList getConsoleProcessList
 FreeConsole freeConsole
 AttachConsole attachConsole
 GetStdHandle getStdHandle

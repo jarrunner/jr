@@ -4,7 +4,6 @@
 # teavm-native-check NC8 checks every caller closes it on every path (PRP-35 phase 5). Same syntax as winapi.symbols.
 # `fails=V`: the value it returns on failure; it becomes @Fails("V") and NC10 makes callers test it (PRP-35 phase 8).
 # --- functions (C name, Java name) ---
-exit exit
 getenv getenv fails=NULL
 setenv setenv
 fopen fopen releases=fclose fails=NULL

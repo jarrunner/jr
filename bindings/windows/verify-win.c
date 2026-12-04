@@ -3,12 +3,12 @@
 #include <stdint.h>
 #include "jr-winapi.h"
 
-_Static_assert(sizeof(int) == 4, "exit(_Code): int");
+_Static_assert(sizeof(int) == 4, "fputs return: int");
 _Static_assert(sizeof(unsigned long long) == 8, "fread return: unsigned long long");
 _Static_assert(sizeof(size_t) == 8, "fread(_ElementSize): size_t");
 _Static_assert(sizeof(time_t) == 8, "time return: time_t");
 _Static_assert(sizeof(WINBOOL) == 4, "QueryPerformanceCounter return: WINBOOL");
-_Static_assert(sizeof(DWORD) == 4, "AttachConsole(process_id): DWORD");
+_Static_assert(sizeof(DWORD) == 4, "GetConsoleProcessList return: DWORD");
 _Static_assert(sizeof(GET_FILEEX_INFO_LEVELS) == 4, "GetFileAttributesExW(fInfoLevelId): GET_FILEEX_INFO_LEVELS");
 _Static_assert(sizeof(UINT) == 4, "MessageBoxW(uType): UINT");
 _Static_assert(sizeof(SIZE_T) == 8, "GlobalAlloc(dwBytes): SIZE_T");

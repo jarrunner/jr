@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include "jr-posix.h"
 
-_Static_assert(sizeof(int) == 4, "exit(__status): int");
+_Static_assert(sizeof(int) == 4, "setenv return: int");
 _Static_assert(sizeof(unsigned long) == 8, "fread return: unsigned long");
 _Static_assert(sizeof(size_t) == 8, "fread(__size): size_t");
 _Static_assert(sizeof(ssize_t) == 8, "write return: ssize_t");
