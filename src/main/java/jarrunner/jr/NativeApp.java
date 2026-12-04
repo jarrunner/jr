@@ -97,12 +97,34 @@ public final class NativeApp {
             NativeExitHook.install(setExit, ptrOf(thread));
         }
         note("exit hook ", NativeExitHook.armed ? "armed" : "not available");
+        var setProperty = WinApi.getProcAddress(lib, "jr_set_property");
+        note("properties ", setProperty.toLong() == 0 ? "not passed: the library has no jr_set_property"
+                : j("passed: ", String.valueOf(passProperties(config, setProperty, ptrOf(thread))), "", "", ""));
         Cstr.setEnv("JR_NATIVE_DLL", dll); // for the app (jr-apputils NativeCache): which slot is running
         note("calling jr_main, arguments: ", String.valueOf(args.size()));
         var code = ((GraalEntryFn) (Object) entryAddr).invoke(ptrOf(thread), args.size(), argv.ptr());
         NativeExitHook.armed = false;
         // no graal_tear_down_isolate: it hangs while a daemon thread lives (PRP-001W, measured); the process ends next
         return code;
+    }
+
+    /** Hands the app what a JVM gets as -Dio.github.jarrunner.jr.* options (PRP-001Z): one jr_set_property call per
+     *  property, full name and value in UTF-8, the exe's real path (no 8.3 short form: nothing reads it in a code page).
+     *  The library copies each string, so the arena is reset after every call. The number of properties passed. */
+    @Unsafe("trusts that the library's jr_set_property has the signature GraalSetPropertyFn declares")
+    private static int passProperties(Config config, Address fn, Address thread) {
+        var props = new ArrayList<String>();
+        CmdLineBuilder.appProperties(config, ExeInfo.fullPath(), props);
+        var set = (GraalSetPropertyFn) (Object) fn;
+        for (var i = 0; i < props.size(); i += 2) {
+            var mark = mark();
+            try {
+                set.invoke(thread, utf8(CmdLineBuilder.PROPERTY_PREFIX + props.get(i)), utf8(props.get(i + 1)));
+            } finally {
+                release(mark);
+            }
+        }
+        return props.size() / 2;
     }
 
     /** One concatenation site for every message (TeaVM inlines a StringBuilder sequence at each + site). */

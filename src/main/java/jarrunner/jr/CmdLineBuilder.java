@@ -1,5 +1,6 @@
 package jarrunner.jr;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static jarrunner.jr.N.*;
@@ -88,17 +89,27 @@ public final class CmdLineBuilder {
         return "-XX:AOTCacheOutput=\"" + forJava(cachePath) + "\" -XX:+DisplayVMOutputToStderr \"-Xlog:aot*=off\" \"-Xlog:aot*=error:stderr\"";
     }
 
-    /** What jr tells the app about itself, as -Dio.github.jarrunner.jr.* properties (PRP-30): start
-     *  timings, its own exe path, and the whole jrc-json, one property per leaf named by its path
-     *  (app.id, update.url, jvm.vmArgs.0, ...). That convention is the API an app-side update notice
-     *  reads. Config may be null (no config: traditional mode). */
-    private static String jrProps(Config c) {
-        var sb = new StringBuilder();
-        prop(sb, "startMicros", Long.toString(Timing.startMicros()));
-        prop(sb, "beforeJvmMicros", Long.toString(Timing.elapsedMicros()));
-        prop(sb, "exe", forJava(ExeInfo.fullPath()));
+    /** What jr tells the app about itself (PRP-30): start timings, its own exe path, and the whole jrc-json, one
+     *  property per leaf named by its path (app.id, update.url, jvm.vmArgs.0, ...), each under {@link #PROPERTY_PREFIX}.
+     *  That convention is the API an app-side update notice reads. Added to out as key, value, key, value, ... with the
+     *  keys short (no prefix) and empty values left out. A JVM gets them as -D options (jrProps); a native-image library
+     *  through its jr_set_property (NativeApp, PRP-001Z). Config may be null (no config: traditional mode). */
+    static void appProperties(Config c, String exe, List<String> out) {
+        put(out, "startMicros", Long.toString(Timing.startMicros()));
+        put(out, "beforeJvmMicros", Long.toString(Timing.elapsedMicros()));
+        put(out, "exe", exe);
         if (c != null && c.jsonRoot != null) {
-            flatten(sb, "", c.jsonRoot);
+            flatten(out, "", c.jsonRoot);
+        }
+    }
+
+    private static String jrProps(Config c) {
+        var props = new ArrayList<String>();
+        appProperties(c, forJava(ExeInfo.fullPath()), props);
+        var sb = new StringBuilder();
+        for (var i = 0; i < props.size(); i += 2) {
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(WinQuote.quote("-D" + PROPERTY_PREFIX + props.get(i) + "=" + props.get(i + 1)));
         }
         // PRP-31: a native JVM crash log (hs_err) goes where jr's report can find it, not into whatever the
         // current directory happened to be. An ErrorFile in the app's own vm.args wins.
@@ -109,27 +120,27 @@ public final class CmdLineBuilder {
         return sb.toString();
     }
 
-    private static void flatten(StringBuilder sb, String path, JsonValue v) {
+    private static void flatten(List<String> out, String path, JsonValue v) {
         var k = v.kind();
         if (k == JsonValue.OBJECT || k == JsonValue.ARRAY) {
             for (var i = 0; i < v.size(); i++) {
                 var name = k == JsonValue.OBJECT ? v.keyAt(i) : Integer.toString(i);
-                flatten(sb, path.isEmpty() ? name : path + "." + name, v.at(i));
+                flatten(out, path.isEmpty() ? name : path + "." + name, v.at(i));
             }
         } else if (k == JsonValue.STRING || k == JsonValue.NUMBER) {
-            prop(sb, path, k == JsonValue.STRING ? v.str() : v.num());
+            put(out, path, k == JsonValue.STRING ? v.str() : v.num());
         } else if (k == JsonValue.TRUE || k == JsonValue.FALSE) {
-            prop(sb, path, k == JsonValue.TRUE ? "true" : "false");
+            put(out, path, k == JsonValue.TRUE ? "true" : "false");
         }
     }
 
-    private static void prop(StringBuilder sb, String key, String value) {
+    private static void put(List<String> out, String key, String value) {
         if (value == null || value.isEmpty()) return;
-        if (sb.length() > 0) sb.append(' ');
-        sb.append(WinQuote.quote(PROP_PREFIX + key + "=" + value));
+        out.add(key);
+        out.add(value);
     }
 
-    private static final String PROP_PREFIX = "-Dio.github.jarrunner.jr.";
+    static final String PROPERTY_PREFIX = "io.github.jarrunner.jr.";
 
     /** A path jr puts on the java command line, in a form java.exe can receive (PRP-34). java.exe reads its
      *  command line in the ANSI code page, so a path under C:\Users\Шива\ would reach it as C:\Users\????\. The
