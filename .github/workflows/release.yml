@@ -167,8 +167,11 @@ jobs:
           bash tests/posix/jli-test.sh macos/jr-macos-arm64 "$JAVA_HOME"
           bash tests/posix/test-build.sh "$RUNNER_TEMP/jrtest"
           bash tests/posix/selfupdate-test.sh "$RUNNER_TEMP/jrtest"
-          bash tests/posix/install-test.sh "$RUNNER_TEMP/jrtest" tests/posix/fixtures/slot-1.0.bin tests/posix/fixtures/slot-1.1.bin
           bash tests/posix/javainstall-test.sh "$RUNNER_TEMP/jrtest"
+          r=0
+          bash tests/posix/install-test.sh "$RUNNER_TEMP/jrtest" tests/posix/fixtures/slot-1.0.bin tests/posix/fixtures/slot-1.1.bin || r=1
+          bash tests/posix/identity-test.sh "$RUNNER_TEMP/jrtest" "$JAVA_HOME" tests/posix/fixtures/slot-1.0.bin || r=1
+          [ $r = 0 ]
 
       - name: Upload build
         uses: actions/upload-artifact@v6
