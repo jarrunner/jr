@@ -124,7 +124,7 @@ jobs:
   # each signed ad hoc (arm64 macOS runs no unsigned code). Ad hoc is not
   # Gatekeeper-approved, so the supported install is install.sh (curl sets no quarantine flag).
   macos:
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
 
