@@ -1,6 +1,6 @@
 # Installing and updating a jr app
 
-A jr app is one file. On Windows it is `myapp.exe`; on macOS it is the `myapp` binary, which also carries its own `.app`. The user downloads that one file and runs it. No installer, no install script, no package manager. This page is the convention for how such an app installs and updates itself, and for who does what.
+A jr app is one file. On Windows it is `myapp.exe`; on macOS it is the `myapp` binary, which for a GUI app also carries its own `.app` (a command-line tool stays a plain binary: see [macos.md](macos.md)). The user downloads that one file and runs it. No installer, no install script, no package manager. This page is the convention for how such an app installs and updates itself, and for who does what.
 
 ## Who does what
 
@@ -47,10 +47,12 @@ curl.exe -fLo myapp.exe https://github.com/OWNER/REPO/releases/latest/download/m
 On macOS, in Terminal:
 
 ```
-curl -fLo myapp https://github.com/OWNER/REPO/releases/latest/download/myapp && chmod +x myapp && ./myapp install
+curl -fLo /tmp/myapp https://github.com/OWNER/REPO/releases/latest/download/myapp && chmod +x /tmp/myapp && /tmp/myapp install
 ```
 
-A file fetched by curl carries no download mark, so the unsigned exe meets neither SmartScreen nor Gatekeeper. A browser download works too, after one warning.
+The Mac name above is that of a universal build; a single-architecture build is published as `myapp-macos-arm64` or `myapp-macos-x86_64`. Download to `/tmp`, so the file cannot collide with a folder of the same name in your home.
+
+A file fetched by curl carries no download mark, so the unsigned exe meets neither SmartScreen nor Gatekeeper. On Windows a browser download works too, after one warning; on macOS a browser download of an ad hoc signed file is blocked (see [macos.md](macos.md)).
 
 ## `-Xjr:batch`: running jr's updater from the app
 
@@ -60,7 +62,7 @@ A file fetched by curl carries no download mark, so the unsigned exe meets neith
 {"status":"updated","version":"1.0","latest":"1.1","message":"Updated: 1.0 -> 1.1. The new version runs from the next launch."}
 ```
 
-`status` is `current`, `newer` (check only), `updated` or `error`. The exit codes do not change: update-check 0 current, 10 newer, 1 error; update 0 updated or already current, 1 error. If jr stops before it gets that far (a broken config), there is no line and the exit code is 1. `updateutils` reads this for you.
+`status` is `current`, `newer` (check only), `updated` or `error`. The exit codes do not change: update-check 0 current, 10 newer, 1 error; update 0 updated or already current, 1 error. If jr stops before it gets that far (a broken config), there is no line and the exit code is 1. jr-apputils' `Updater` reads this for you.
 
 ## Betas: channels
 
@@ -69,6 +71,10 @@ The update file has channels. An exe follows the channel named in its config (`u
 ## The JVM inside jr's process (`jvm=dll`)
 
 On Windows `jvm=dll` has long run the JVM inside the exe. On macOS and Linux it does now too, through the JDK's libjli. On macOS it is the default (tested on an Apple silicon Mac, 2026-10-11); `jvmMode` `exe` (or `-Xjr:jvm=exe`) starts Java as a child instead. On Linux it is used when asked for (`jvmMode` `dll`). It is what a Mac app wants, because the Dock tile, the bundle id and Finder's "open with" then belong to the app's process. When in-process start is not possible (no libjli in that Java, or on Linux an `LD_LIBRARY_PATH` that would make libjli restart the program), jr starts Java as a child as before and says why in its log.
+
+## Linux
+
+jr embeds no config in a Linux binary, so there are no Linux app downloads today; Linux is the test bench for the macOS code.
 
 ## Native images: a GraalVM native image inside jr's process (`native`, Windows)
 

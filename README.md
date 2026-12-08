@@ -29,6 +29,22 @@ To give your own app its own launcher, add [jr-maven-plugin](https://github.com/
 
 [Guide](docs/guide.md) · [macOS](docs/macos.md) · [jr-maven-plugin](https://github.com/jarrunner/jr-maven-plugin) · [jr-apputils](https://github.com/jarrunner/jr-apputils) · [Releases](../../releases) · [jarrunner.github.io](https://jarrunner.github.io)
 
+## Windows, macOS and Linux
+
+jr ships for **Windows and macOS**. Linux builds from the same sources and is used to test the macOS code; no Linux binary is released.
+
+- **Windows:** an app is one exe with its config, icon and version inside. `jvm` is `exe` (Java as a child process) unless the config says `dll`.
+- **macOS:** an app is one binary with its config inside. A GUI app also carries its `.app`; a command-line tool stays a plain binary. `jvm` is `dll` (the JVM inside jr's process) unless the config says `exe`.
+- **Linux:** `jr myapp.jar` and `-Xjr:` options. No config is embedded, so there are no Linux app binaries.
+
+## Install and update an app
+
+An app built with jr-maven-plugin is downloaded as that one file. It installs and updates itself: no installer, archive or install script.
+
+- `-Xjr:update-check` and `-Xjr:update` (Windows and macOS) read the update file named in the app's config, verify the download's SHA-256 and replace the exe, the binary or the app.
+- `-Xjr:install` (macOS) writes `~/Applications/<Name>.app` and links `~/.local/bin/<name>` to the binary in it.
+- Apps usually offer their own `install` and `update` commands through [jr-apputils](https://github.com/jarrunner/jr-apputils), which on Windows also handles the install folder, PATH and shortcuts. See [docs/apps.md](docs/apps.md).
+
 jr itself is written in Java and compiled to a native program (see [Java compiled to a native exe](#java-compiled-to-a-native-exe)). The rest of this page is the reference.
 
 ## Download
@@ -58,7 +74,7 @@ jr began as a hand-written C launcher. That version lives on in its own reposito
 
 ## Java compiled to a native exe
 
-jr is written in Java. [TeaVM](https://teavm.org) compiles it to C, and an LLVM toolchain compiles that C to a native exe: llvm-mingw on Windows (x64 and ARM64), zig cc on Linux and macOS. The Windows API bindings (functions, constants, struct layouts) are not written by hand: [jextract-teavm](https://github.com/jarrunner/jextract/tree/teavm/teavm) generates them from the real system headers, and the C compiler checks every size and offset again on each build.
+jr is written in Java. [TeaVM](https://teavm.org) compiles it to C, and an LLVM toolchain compiles that C to a native exe: llvm-mingw on Windows (x64 and ARM64), Apple clang on macOS, zig cc on Linux. The Windows API bindings (functions, constants, struct layouts) are not written by hand: [jextract-teavm](https://github.com/jarrunner/jextract/tree/teavm/teavm) generates them from the real system headers, and the C compiler checks every size and offset again on each build.
 
 The result, measured rather than claimed:
 
@@ -92,7 +108,7 @@ What will feel unfamiliar, in rough order:
 2. **C structs are read through generated accessors by offset**, for example `WinOffsets.FILETIME.dwLowDateTime(addr)`. The offsets are checked against the real compiler, so this is safe, but it reads more like C than Java.
 3. **Function pointers and callbacks** are small abstract classes extending TeaVM's `Function`, and a function pointer is cast to one.
 4. **No reflection**, and C structs cannot be passed by value (a header macro is the workaround).
-5. **Threads are green threads.** `java.lang.Thread`, `synchronized`, `join` and `wait`/`notify` work, but TeaVM runs every Java thread as a fiber on one OS thread, switching only where a thread waits (`sleep`, `wait`, `join`). A thread that computes without waiting is never interrupted, and a blocking OS call pauses all of them. There is no parallel Java code, and therefore no data races in it. Real OS threads are fine for native work, but Java code must not run on them, because TeaVM's runtime (its garbage collector included) is not thread-safe. jr itself starts no threads.
+5. **No Java threads.** Since TeaVM 0.17 async support is off by default, so a build that reaches `Thread.sleep`, `wait` or `join` does not compile, and jr leaves it off. Real OS threads are fine for native work, but Java code must not run on them, because TeaVM's runtime (its garbage collector included) is not thread-safe.
 
 The rules for native memory are short and written at the top of `N.java`: everything is allocated outside the garbage-collected heap, and a pointer never outlives its `memScoped` block.
 
@@ -100,8 +116,8 @@ The rules for native memory are short and written at the top of `N.java`: everyt
 
 Planned, not done:
 
-- **macOS**: released, built for Apple silicon and Intel; more testing on real Macs, especially of installed apps.
-- **The POSIX launcher catches up** with the Windows one, using the same generated-binding approach.
+- **macOS**: more testing on real Macs by a person, especially of installed apps and permission prompts. Intel is tested only under Rosetta.
+- **The POSIX launcher catches up** with the Windows one (for example `-Xjr:doctor` and `-Xjr:repair`).
 - **Windows on ARM64**: run on real hardware.
 - **Fixes in the bindings generator**, so that the code needs fewer workarounds.
 
@@ -171,6 +187,9 @@ myapp.exe [-Xjr:options] [app args...]          (an app's own exe, its config ba
 
 - `-Xjr:<key>=<value>` sets any config key for this run, overriding the config: `-Xjr:jvm=dll`, `-Xjr:aot=false`, `-Xjr:java.home=C:\Java\jdk-25`, `-Xjr:java.version=25+`. Quote values with spaces either way: `"-Xjr:java.home=C:\Program Files\Java\jdk-25"` or `-Xjr:java.home="C:\Program Files\Java\jdk-25"`.
 - `-Xjr:yes` don't ask before auto-installing Java.
+- `-Xjr:update-check`, `-Xjr:update` check for, or install, the app's next release. With `-Xjr:batch`: no dialogs, one JSON line on stdout.
+- `-Xjr:install` (macOS) write the app into `~/Applications` and link the command.
+- `-Xjr:doctor`, `-Xjr:repair` (Windows) show, or fix, which Java a launch uses and the state of the jar and AOT cache.
 - `-Xjr:help` show help.
 
 jr reads only the leading run of `-Xjr:` tokens and stops at the first token that is not one. Everything from there on goes to the app exactly as typed, so an app's own `--yes`, `-jar` or even `-Xjr:...` argument is never taken for a jr option and never removed. An unknown `-Xjr:` option is an error, not silently ignored.
@@ -233,7 +252,7 @@ These are the settings an app's config carries. In jr-maven-plugin each has a pa
 | `java.args` | Java arguments (`-jar`, `-cp`, main class) | `-jar myapp.jar` or `-cp lib/*;app.jar com.Main` |
 | `app.args` | Application arguments (after jar/class) | `--config app.xml --verbose` |
 | `aot` | Enable/disable AOT cache | `true` or `false` |
-| `jvm` | How the JVM is started | `exe` (default) or `dll` |
+| `jvm` | How the JVM is started | `exe` (default on Windows and Linux) or `dll` (default on macOS) |
 | `log.file` | Debug log file path | `myapp.log` |
 | `log.level` | Log verbosity | `info`, `warning`, `error`, `none` |
 | `log.overwrite` | Overwrite log on each run | `true` or `false` (default: append) |
@@ -255,7 +274,7 @@ The app's own arguments are not overridden but appended: with `app.args` set to 
 
 ### Launch Mode: One Process Per App (`jvm=dll`)
 
-By default `jr` spawns `java.exe` as a child process. That works, but every Java
+On Windows, by default `jr` spawns `java.exe` as a child process. That works, but every Java
 application on the machine then shows up as an indistinguishable `java.exe`:
 
 ```
@@ -269,10 +288,6 @@ Killing one application by name (`taskkill /IM java.exe`) kills all of them.
 
 Setting `jvm=dll` loads the JVM into the launcher process instead, so the
 application *is* the executable:
-
-```properties
-jvm=dll
-```
 
 ```
 myapp.exe          <- the JVM and your application, one process
@@ -296,7 +311,7 @@ line:
 
 ```batch
 jr.exe -Xjr:jvm=dll myapp.jar        # force in-process
-jr.exe -Xjr:jvm=exe myapp.jar        # force child process (default)
+jr.exe -Xjr:jvm=exe myapp.jar        # force child process (the Windows default)
 ```
 
 `-Xjr:` options override the app's config.
@@ -325,12 +340,12 @@ An app whose config names its jar by URL keeps the downloaded jar in `~/.jr/cach
 
 The launcher automatically manages AOT (Ahead-of-Time) cache files for JDK 25+:
 
-1. **First Run**: Creates AOT cache file (e.g., `myapp.g2.4ZBZgN.aot`)
-   - Filename encodes JAR size and modification time
+1. **First Run**: Creates AOT cache file
+   - The file name encodes the JAR size and modification time, and on Windows also which Java made it
    - Takes a bit longer to start
 
 2. **Subsequent Runs**: Reuses existing cache
-   - ~90% faster startup
+   - Starts faster
    - Automatic cache invalidation when JAR changes
 
 3. **JAR Update**: Detects changes automatically
@@ -339,8 +354,11 @@ The launcher automatically manages AOT (Ahead-of-Time) cache files for JDK 25+:
 
 **AOT Cache Filename Format:**
 ```
-<jarname>.<size_base52>.<modtime_base52>.aot
+<jarname>.<size>.<modtime>.<java>.aot     Windows
+<jarname>.<size>.<modtime>.aot            macOS and Linux
 ```
+
+The cache sits beside the jar. On macOS, if that folder is inside an `.app` or not writable, it goes to `~/Library/Caches/jr/aot`.
 
 **Control AOT:**
 
@@ -468,44 +486,12 @@ Java Runner Log - 2025-11-21 17:05:06
 
 ## Testing
 
-**Build test JAR first:**
-```batch
-cd test-scripts
-build-test-jar.bat
-```
-
-**Run comprehensive tests:**
-```batch
-cd test-scripts
-TestJR.bat
-```
-
-**Run the launch-mode tests** (non-interactive, builds its own test JAR, prints
-PASS/FAIL per check - covers both `jvm=exe` and `jvm=dll`):
-```batch
-cd test-scripts
-TestJvmMode.bat
-```
-
-This tests:
-- Help display
-- Traditional JAR launch
-- Logging functionality
-- AOT disable flag
-
-**Quick manual tests:**
-```batch
-# Test help
-jr.exe
-
-# Test traditional mode
-jr.exe test-scripts\TestStartupTiming.jar
-```
+`tests/windows/` holds PowerShell checks (self-update, native images; see its README). `tests/posix/` holds the shell checks for macOS and Linux: `jvm=dll`, self-update, Java download, `-Xjr:install` and the installed app's signature and identity. The release workflow runs the macOS ones on GitHub's Mac runner.
 
 ## Technical Details
 
 - **Language**: Java, compiled to C by TeaVM and to a native exe by llvm-mingw (see [Java compiled to a native exe](#java-compiled-to-a-native-exe))
-- **Size**: about 610 KB (x64)
+- **Size**: about 610 KB (Windows x64)
 - **Dependencies**: only DLLs that ship with Windows (kernel32, user32, the Universal C Runtime that is part of Windows 10 and 11, winhttp, bcrypt and a few more)
 - **Config**: a jrc-json baked into the exe (an `RCDATA/JRC` resource; a `__DATA,__jrc` section on macOS), written by jr-maven-plugin
 - **Behavior** (`jvm=exe`, default):
@@ -515,7 +501,7 @@ jr.exe test-scripts\TestStartupTiming.jar
   - Both modes: the JVM runs in the launcher process, which returns the
     application's exit code when the JVM is done
 
-## How It Works
+## How It Works (Windows)
 
 1. **Console Detection**: Uses Windows API to detect if the process has an attached console
    - `AttachConsole(ATTACH_PARENT_PROCESS)` - tries to attach to parent console
@@ -604,7 +590,7 @@ devtool.exe -Xjr:java.home=C:\Java\jdk-21 -Xjr:log.file=devtool-debug.log -Xjr:l
 
 **vs Launch4j / WinRun4J:**
 - One exe with nothing to install alongside it (about 610 KB, or about 160 KB packed with UPX)
-- Automatic AOT cache support (90% faster startup with JDK 25+)
+- Automatic AOT cache support (faster startup with JDK 25+)
 - Automatic console/GUI detection (no manual config needed)
 - Finds or downloads a suitable Java by itself
 - Works without config files (can also work with config when needed)
@@ -624,26 +610,6 @@ devtool.exe -Xjr:java.home=C:\Java\jdk-21 -Xjr:log.file=devtool-debug.log -Xjr:l
 
 **The Philosophy:**
 jr doesn't try to hide that your app is Java. It embraces it. It just makes the execution experience feel native - double-click to run, automatic console handling, fast startup with AOT, executable from command line. Best of both worlds.
-
-### Performance Metrics
-
-With JDK 25+ and AOT enabled:
-
-```
-First Run (creating AOT cache):
-  Startup: ~200-300ms (one-time cost)
-
-Subsequent Runs (with AOT cache):
-  Startup: ~20-30ms (90% faster!)
-
-Without AOT:
-  Startup: ~150-200ms (standard)
-```
-
-**Launcher Overhead:**
-- jr overhead: ~2-3ms (measured via performance counters)
-- Direct java.exe: 0ms baseline
-- **Overhead is negligible** - AOT gains far outweigh it!
 
 ## Privacy & Security
 

@@ -23,6 +23,13 @@ To give an app its own binary, with its config embedded, build it with jr-maven-
 
 The release assets are `jr-macos` (universal), `jr-macos-arm64` and `jr-macos-x86_64` (thin), and `install.sh`.
 
+## An app or a command-line tool
+
+macOS treats the two differently, and an app's builder chooses which one it is:
+
+- **A GUI app** is a real `.app`: name, icon, bundle id, `Info.plist` with its permission sentences, a signature, a Dock tile. Run `myapp -Xjr:install` (usually through the app's own `install`).
+- **A command-line tool** is a plain binary in `~/.local/bin`, with no Dock tile. Do not run `-Xjr:install` on it, nor jr-apputils' `Install` (which calls it): that would make an `.app` of it. Copy the binary there (`mkdir -p ~/.local/bin && mv mytool ~/.local/bin/`); `-Xjr:update` replaces it in place.
+
 ## One file: the app and the command
 
 A binary built by jr-maven-plugin carries its own app (Info.plist and icon). `myapp -Xjr:install` puts `My App.app` in `~/Applications` (no admin rights) and makes the command `~/.local/bin/myapp` a link to the binary inside it, so the same file opens from the Dock, Finder and Launchpad and runs in a terminal. Install once with curl, run `-Xjr:install`, and from then on update with `myapp -Xjr:update`; the app follows the binary.
@@ -41,8 +48,10 @@ Add `macos` to the plugin's `platforms` to get, from the same `mvn package` (on 
 
 ## Build
 
-On a Mac with Xcode or the Command Line Tools, JDK 25 and Maven: `cd jr && mvn package`. The `macos` profile is active by itself on a Mac. It first checks the generated bindings against the real macOS SDK (clang on `bindings/posix/verify-posix-macos_*.c`), then compiles the POSIX sources (`src/main/java-posix`) with the macOS `Os` (`src/main/java-macos`) and the macOS bindings, has TeaVM write the C, and has [teavm-c-maven-plugin](https://github.com/jarrunner/teavm-c-maven-plugin) build `dist/jr-macos-arm64`, `dist/jr-macos-x86_64` and the universal `dist/jr-macos`, each signed ad hoc. `-Dchecks` makes the checks build into `dist-checks/`.
+On a Mac with Xcode or the Command Line Tools, JDK 25 and Maven: `mvn package` in the repository root. The `macos` profile is active by itself on a Mac. It first checks the generated bindings against the real macOS SDK (clang on `bindings/posix/verify-posix-macos_*.c`), then compiles the POSIX sources (`src/main/java-posix`) with the macOS `Os` (`src/main/java-macos`) and the macOS bindings, has TeaVM write the C, and has [teavm-c-maven-plugin](https://github.com/jarrunner/teavm-c-maven-plugin) build `dist/jr-macos-arm64`, `dist/jr-macos-x86_64` and the universal `dist/jr-macos`, each signed ad hoc. `-Dchecks` makes the checks build into `dist-checks/`.
 
 Since 0.16, TeaVM handles macOS in its own C runtime (`<uchar.h>` and the fiber timers), so nothing is patched or shimmed.
 
-Releases (and a manual run of the workflow) build and test the macOS binaries on GitHub's `macos-latest` runner (`.github/workflows/release.yml`, job `macos`): signatures, both architectures, the x86_64 slice under Rosetta, and the checks build.
+Releases (and a manual run of the workflow) build and test the macOS binaries on GitHub's `macos-latest` runner (`.github/workflows/release.yml`, job `macos`): signatures, both architectures, the x86_64 slice under Rosetta, the checks build, `jvm=dll`, self-update, Java download, `-Xjr:install`, and that the installed app passes `codesign --verify --strict` and keeps its identity when started through the command link.
+
+A runner has no person at its screen. Not covered there: permission prompts, the Finder and Launchpad icon, double-click, Gatekeeper on a browser download, start after a real login, and Intel hardware.
