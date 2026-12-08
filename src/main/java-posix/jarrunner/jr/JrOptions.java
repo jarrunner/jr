@@ -22,6 +22,7 @@ public final class JrOptions {
     public int update; // 1 = -Xjr:update-check, 2 = -Xjr:update (PRP-30 on Windows, PRP-42 here)
     public boolean batch; // -Xjr:batch: no dialogs, one JSON line on stdout (UpdateResult, PRP-42)
     public boolean install; // -Xjr:install (macOS: the .app and the command link, PRP-42)
+    public boolean seal; // -Xjr:seal: rewrite and sign the .app this binary is in; -Xjr:update runs the new binary with it
     public String error; // non-null = a bad option, message for the user
     public List<String> appArgs = new ArrayList<>();
     public final ReStamp stamp = new ReStamp(); // -Xjr:make/edit/icon/version/sign... (PRP-20 phase 2)
@@ -59,6 +60,8 @@ public final class JrOptions {
                 opts.batch = true;
             } else if (opt.equals("install")) {
                 opts.install = true;
+            } else if (opt.equals("seal")) {
+                opts.seal = true;
             } else if (opt.equals("create-config") || opt.startsWith("create-config=")) {
                 opts.error = NO_CREATE_CONFIG;
                 break;

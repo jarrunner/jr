@@ -61,6 +61,9 @@ final class Os {
     /** -Xjr:install and the bundle refresh are for macOS app bundles (AppBundle). */
     static final boolean APP_BUNDLES = true;
 
+    /** An .app jr writes is signed ad hoc with Apple's codesign, which is part of every macOS (AppBundle.seal). */
+    static final boolean CODESIGN = true;
+
     /** jvm=dll (JliLauncher): where libjli sits in a Java home (Contents/Home in a JDK bundle). */
     static final String JLI_LIBRARY = "/lib/libjli.dylib";
     static final boolean LINUX = false;

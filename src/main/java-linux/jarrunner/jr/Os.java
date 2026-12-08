@@ -36,6 +36,9 @@ final class Os {
     /** -Xjr:install and the bundle refresh are macOS only (AppBundle). */
     static final boolean APP_BUNDLES = false;
 
+    /** No codesign outside macOS. */
+    static final boolean CODESIGN = false;
+
     /** jvm=dll (JliLauncher): where libjli sits in a Java home, and that this is Linux, whose libjli re-executes the program when LD_LIBRARY_PATH needs changing. */
     static final String JLI_LIBRARY = "/lib/libjli.so";
     static final boolean LINUX = true;

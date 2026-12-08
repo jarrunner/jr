@@ -55,8 +55,29 @@ int jx_jli_start(void *fn, int argc, char **argv) {
     jx_jli_argv = argv;
     return jx_jli_call();
 }
+/* macOS takes a process's identity (bundle id, name, version) from the path it was executed by, and a symlink such
+   as the ~/.local/bin command is not resolved: the app registers with LaunchServices without a bundle id. So when
+   this binary was started through a link that leads into an .app, it replaces itself with the file the link points
+   to, before anything else runs. Same process, same arguments byte for byte (which is why this is C and not Java:
+   TeaVM's args are already decoded), and the new path is not a link, so it happens once. */
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+static void jx_exec_in_bundle(char **argv) {
+    char path[PATH_MAX], real[PATH_MAX];
+    uint32_t size = sizeof path;
+    struct stat st;
+    if (_NSGetExecutablePath(path, &size) == 0 && lstat(path, &st) == 0 && S_ISLNK(st.st_mode)
+            && realpath(path, real) != NULL && strstr(real, ".app/Contents/MacOS/") != NULL) {
+        execv(real, argv); /* returns only on failure: carry on as started */
+    }
+}
+#else
+static void jx_exec_in_bundle(char **argv) { (void) argv; }
+#endif
 int jr_teavm_main(int argc, char **argv);
 int main(int argc, char **argv) {
-    return jx_jli_fn != NULL ? jx_jli_call() : jr_teavm_main(argc, argv);
+    if (jx_jli_fn != NULL) return jx_jli_call();
+    jx_exec_in_bundle(argv);
+    return jr_teavm_main(argc, argv);
 }
 #define main jr_teavm_main

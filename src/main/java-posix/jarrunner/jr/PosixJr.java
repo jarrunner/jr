@@ -71,6 +71,13 @@ public final class PosixJr {
             return;
         }
 
+        if (opts.seal) { // run by -Xjr:update on the binary it has just put into the .app
+            AppBundle.refresh();
+            Log.close();
+            System.exit(0);
+            return;
+        }
+
         var javaExeName = "java";
         if (opts.help || (config.javaArgs.isBlank() && !config.hasRunTarget() && opts.appArgs.isEmpty())) {
             var displayJavaPath = JavaFinder.findInPath(javaExeName);

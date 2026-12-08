@@ -37,9 +37,10 @@ public final class SelfUpdate {
         if (exe.isEmpty()) return report(true, "Could not find this binary's own path, so it cannot be replaced.");
         var at = exe.lastIndexOf(".app/Contents/MacOS/");
         var bundle = at < 0 ? null : exe.substring(0, at + 4);
-        if (bundle != null && !FileIo.exists(bundle + "/Contents/_CodeSignature") && AppBundle.embedded() != null
-                && entryFor(check.release, "exe") != null) {
-            bundle = null; // an .app this binary writes itself: replace the binary; the next launch rewrites the bundle (AppBundle)
+        String written = null; // the .app around this binary, when jr writes and signs it itself (AppBundle)
+        if (bundle != null && AppBundle.ours(bundle) && AppBundle.embedded() != null && entryFor(check.release, "exe") != null) {
+            written = bundle;
+            bundle = null; // replace only the binary; the new one then rewrites and signs the bundle
         }
         var target = bundle != null ? bundle : exe;
         var section = bundle != null ? "app" : "exe";
@@ -83,6 +84,13 @@ public final class SelfUpdate {
 
         var problem = bundle != null ? replaceBundle(bundle, ExeInfo.baseNameNoExt(), download) : replaceBinary(exe, download);
         if (problem != null) return report(true, problem);
+        if (written != null && Os.CODESIGN) {
+            // The old seal no longer matches. The new binary carries the new bundle files, so it does the rewriting and
+            // signing; without the old seal, its first launch would do it if this run could not.
+            removeTree(written + "/Contents/_CodeSignature");
+            var sealing = ProcessLauncher.launch(exe, args("-Xjr:seal", "-Xjr:batch"));
+            if (!sealing.started || sealing.exitCode != 0) Log.warn("update: the app is signed again at its next launch");
+        }
         return report(false, "Updated: " + c.appVersion + " -> " + check.release.get("version").str()
                 + ". The new version runs from the next launch.");
     }

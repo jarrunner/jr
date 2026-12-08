@@ -27,6 +27,10 @@ The release assets are `jr-macos` (universal), `jr-macos-arm64` and `jr-macos-x8
 
 A binary built by jr-maven-plugin carries its own app (Info.plist and icon). `myapp -Xjr:install` puts `My App.app` in `~/Applications` (no admin rights) and makes the command `~/.local/bin/myapp` a link to the binary inside it, so the same file opens from the Dock, Finder and Launchpad and runs in a terminal. Install once with curl, run `-Xjr:install`, and from then on update with `myapp -Xjr:update`; the app follows the binary.
 
+jr signs the app it writes, ad hoc, with the `codesign` that is part of macOS, after everything in it is in place: the signature carries the app's bundle id, binds `Info.plist` and seals `Contents/Resources`, so `codesign --verify --strict` passes after an install and after an update. Because signing rewrites the binary, the copy inside the app is not byte for byte the released one. Nothing else should write into the app afterwards. An app installed by an earlier jr is signed at its first launch with this one. An ad hoc signature names no developer, so macOS treats every new version as a different program: a permission such as the microphone may be asked for again after an update.
+
+Started through the command link, jr first replaces itself with the binary inside the app, because macOS takes an app's identity from the path it was started by.
+
 ## Updating an app
 
 An app's binary (or `.app`) built by jr-maven-plugin with an `updateUrl` updates itself, as on Windows: `myapp -Xjr:update-check`, `myapp -Xjr:update`. A bare binary is replaced in place; an `.app` is replaced as a whole bundle. jr needs write access to the folder the binary or app sits in, so keep a binary in `~/.local/bin` rather than a root-owned folder. Details: `development.md`, self-update.

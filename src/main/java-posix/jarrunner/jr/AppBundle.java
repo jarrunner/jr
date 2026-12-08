@@ -14,10 +14,14 @@ import static jarrunner.jr.N.*;
  *     Contents/MacOS, and puts a symlink to it in ~/.local/bin, so the same file runs from the Dock, Finder and
  *     Launchpad and as a command. jr resolves its own path through the symlink, so either way it knows it is in the
  *     app.</li>
+ * <li>After writing a bundle jr signs it ad hoc ({@code codesign --sign -}), last, when nothing in it will change any
+ *     more: that binds Info.plist to the executable's signature, names it by the bundle id and seals
+ *     Contents/Resources. Signing rewrites the binary inside the bundle, so it is not byte for byte the download.</li>
  * <li>On every launch from inside an .app, {@link #refresh} compares the embedded Info.plist with the bundle's. After
- *     -Xjr:update put a new binary in Contents/MacOS they differ, and the bundle files are rewritten from the binary.
- *     A sealed bundle (Contents/_CodeSignature, built and sealed on a Mac) is never touched: that would break its
- *     seal; it is updated as a whole from the release's app zip instead (SelfUpdate).</li>
+ *     -Xjr:update put a new binary in Contents/MacOS they differ (or the seal is missing), and the bundle is rewritten
+ *     and signed again; -Xjr:update does that itself through {@code -Xjr:seal} on the new binary.</li>
+ * <li>A bundle somebody else sealed (Contents/_CodeSignature without jr's marker: built and sealed on a Mac by
+ *     jr-maven-plugin) is never touched; it is updated as a whole from the release's app zip instead (SelfUpdate).</li>
  * </ul>
  * The section's layout after the config: the config's NUL, zeros up to the next 16-byte boundary, the 8 bytes
  * {@code jrapp1\0\0}, the bundle's folder name as u32 length + UTF-8, then entries of u32 path length + UTF-8 path
@@ -28,6 +32,14 @@ final class AppBundle {
 
     private static final String LSREGISTER =
             "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
+
+    /** Says that jr wrote this bundle's signature, so jr may rewrite and re-sign it. Sealed with the other resources. */
+    private static final String MARKER = "/Contents/Resources/jr-written";
+
+    /** Whether the bundle is jr's to rewrite: not yet sealed, or sealed by jr. */
+    static boolean ours(String bundle) {
+        return !FileIo.exists(bundle + "/Contents/_CodeSignature") || FileIo.exists(bundle + MARKER);
+    }
 
     /** The bundle's folder name ("My App.app") and its files, as read from this binary. */
     static final class Files {
@@ -82,6 +94,7 @@ final class AppBundle {
         var inside = bundle + "/Contents/MacOS/" + c.appName;
         if (!write(bundle, f)) return report(true, "Could not write " + bundle + ".");
         if (!exe.equals(inside) && !copy(exe, inside)) return report(true, "Could not copy this binary into " + bundle + ".");
+        var sealed = seal(bundle);
         var lsregister = ProcessLauncher.launch(LSREGISTER, args("-f", bundle)); // so Launchpad and Spotlight see it now
         if (!lsregister.started) Log.info("lsregister not run");
 
@@ -102,27 +115,49 @@ final class AppBundle {
         } else {
             linkNote = "\n" + link + " is another file, so no command link was made.";
         }
+        if (!sealed) linkNote += "\nThe app could not be signed (codesign); it runs, but does not verify.";
         return report(false, "Installed " + f.bundleName + " in " + home + "/Applications." + linkNote);
     }
 
     /** Called on every launch: rewrites the bundle files of the .app this binary runs in when they are not the ones
-     *  it carries (after an update). Cheap when nothing changed: one small file read. */
+     *  it carries (after an update), and signs the bundle when it has no seal (installed by an older jr). Cheap when
+     *  there is nothing to do: two file checks and one small file read. */
     static void refresh() {
         if (!Os.APP_BUNDLES) return;
         var exe = ExeInfo.fullPath();
         var at = exe.lastIndexOf(".app/Contents/MacOS/");
         if (at < 0) return;
         var bundle = exe.substring(0, at + 4);
-        if (FileIo.exists(bundle + "/Contents/_CodeSignature")) return;
+        if (!ours(bundle)) return;
         var f = embedded();
         if (f == null) return;
         var i = f.paths.indexOf("Contents/Info.plist");
         if (i < 0) return;
         var want = f.data.get(i);
         var have = FileIo.readAll(bundle + "/Contents/Info.plist");
-        if (have != null && have.equals(text(want.ptr(), want.size()))) return;
-        Log.info("app bundle: rewriting " + bundle + " from this binary");
-        if (write(bundle, f)) ProcessLauncher.launch(LSREGISTER, args("-f", bundle));
+        var stale = have == null || !have.equals(text(want.ptr(), want.size()));
+        if (!stale && (!Os.CODESIGN || FileIo.exists(bundle + "/Contents/_CodeSignature"))) return;
+        if (stale) {
+            Log.info("app bundle: rewriting " + bundle + " from this binary");
+            if (!write(bundle, f)) return;
+        } // else only unsigned: its files stay (an app zip built off a Mac carries a fuller icon than the binary does)
+        if (seal(bundle) && stale) ProcessLauncher.launch(LSREGISTER, args("-f", bundle));
+    }
+
+    /** Marks the bundle as jr's and signs it ad hoc. The last step that changes anything inside it. codesign's chatter
+     *  ("replacing existing signature") is shown only when it fails: this runs on ordinary launches of a command. */
+    private static boolean seal(String bundle) {
+        mkdirs(bundle + "/Contents/Resources");
+        var marker = PosixApi.fopen(bundle + MARKER, "wb");
+        if (marker.toLong() == 0) return false; // not writable: leave it as it is
+        PosixApi.fclose(marker);
+        if (!Os.CODESIGN) return true;
+        var a = args("-c", "o=$(/usr/bin/codesign --force --sign - \"$0\" 2>&1) || { echo \"$o\" >&2; exit 1; }");
+        a.add(bundle);
+        var r = ProcessLauncher.launch("/bin/sh", a);
+        var ok = r.started && r.exitCode == 0;
+        if (!ok) Log.warn("app bundle: codesign could not sign " + bundle);
+        return ok;
     }
 
     /** Writes each file beside its place and renames it in, so a reader never sees half a file. */
