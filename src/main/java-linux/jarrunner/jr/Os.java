@@ -47,12 +47,34 @@ final class Os {
         }
         var read = PosixApi.fread(file.ptr(), 1, size, f);
         PosixApi.fclose(f);
-        if (read != size || file.getLong(size - 8) != MAGIC) {
-            return null;
-        }
-        var length = file.getInt(size - TRAILER);
-        return length <= 0 || length > size - TRAILER ? null : file.slice(size - TRAILER - length, length);
+        var tail = read != size ? 0 : trailerSize(file, size);
+        return tail == 0 ? null : file.slice(size - tail, tail - TRAILER);
     }
+
+    /** How many bytes the config and its trailer take at the end of the first size bytes of file; 0 when it does not
+     *  end with one (a length that does not fit counts as none, as at launch). */
+    private static int trailerSize(Buf file, int size) {
+        if (size <= TRAILER || file.getLong(size - 8) != MAGIC) return 0;
+        var length = file.getInt(size - TRAILER);
+        return length <= 0 || length > size - TRAILER ? 0 : length + TRAILER;
+    }
+
+    /** -Xjr:make/edit (PRP 0028): the first size bytes of file with any config there replaced by this one, appended
+     *  with its trailer. file holds ReRun.utf8Length(config) + 12 more bytes. Returns the new length. */
+    static int stamp(Buf file, int size, String config) {
+        var plain = size - trailerSize(file, size);
+        if (plain < 4 || file.getInt(0) != 0x464C457F) {
+            stampError = "not a Linux jr binary (no ELF header)";
+            return -1;
+        }
+        var n = ReRun.putUtf8(file, plain, config);
+        file.putInt(plain + n, n);
+        file.putLong(plain + n + 4, MAGIC);
+        return plain + n + TRAILER;
+    }
+
+    /** Why stamp returned -1. */
+    static String stampError;
 
     private static final int TRAILER = 12;
     private static final long MAGIC = 0x314C49415443524AL; // "JRCTAIL1" read as a little-endian long

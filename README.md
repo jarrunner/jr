@@ -36,7 +36,9 @@ jr ships for **Windows, macOS and Linux** (Linux x86_64 and aarch64 since 1.7.0)
 
 - **Windows:** an app is one exe with its config, icon and version inside. `jvm` is `exe` (Java as a child process) unless the config says `dll`.
 - **macOS:** an app is one binary with its config inside. A GUI app also carries its `.app`; a command-line tool stays a plain binary. `jvm` is `dll` (the JVM inside jr's process) unless the config says `exe`.
-- **Linux:** an app is one binary with its config appended to it ([docs/apps.md](docs/apps.md#linux) has the format). `jvm` is `exe` unless the config says `dll`. jr-maven-plugin does not write Linux app binaries yet; plain jr runs `jr myapp.jar` with `-Xjr:` options.
+- **Linux:** an app is one binary with its config appended to it ([docs/apps.md](docs/apps.md#linux) has the format). `jvm` is `exe` unless the config says `dll`.
+
+On every platform jr makes an app's binary itself, with the same options: `jr -Xjr:make=myapp -Xjr:resource.RCDATA.JRC=myapp.jrc.json` (on Windows `myapp.exe`; on macOS and Linux since 1.8.0). jr-maven-plugin does the same from a Maven build, for all three platforms at once. What differs between the platforms, and which differences are real limits: [docs/platforms.md](docs/platforms.md).
 
 ## Install and update an app
 
@@ -74,7 +76,7 @@ The tools jr itself is built with, each usable on its own:
 - [teavm-native-check](https://github.com/jarrunner/teavm-native-check): a javac plugin that turns the rules for native memory into compile errors (a pointer that outlives its scope, a handle not closed on every path, a failure value used before it is tested).
 - [jextract, `teavm` branch](https://github.com/jarrunner/jextract/tree/teavm): generates TeaVM bindings from the real C headers, and has the C compiler check every size and offset.
 - [teavm-c-maven-plugin](https://github.com/jarrunner/teavm-c-maven-plugin): compiles TeaVM's generated C into executables for several targets from `mvn package`.
-- [teavm (fork)](https://github.com/jarrunner/teavm): TeaVM 0.17.0 with a few C-backend fixes, one commit each and offered upstream, on Maven Central as `io.github.jarrunner.teavm`.
+- [teavm (fork)](https://github.com/jarrunner/teavm): TeaVM 0.17.0 with a few C-backend fixes, one commit each (not yet upstream, see below), on Maven Central as `io.github.jarrunner.teavm`.
 
 ## Building from Source
 
@@ -84,7 +86,7 @@ jr began as a hand-written C launcher. That version lives on in its own reposito
 
 ## Java compiled to a native exe
 
-jr is written in Java. [TeaVM](https://teavm.org) compiles it to C, and an LLVM toolchain compiles that C to a native exe: llvm-mingw on Windows (x64 and ARM64), Apple clang on macOS, zig cc on Linux. The Windows API bindings (functions, constants, struct layouts) are not written by hand: [jextract-teavm](https://github.com/jarrunner/jextract/tree/teavm/teavm) generates them from the real system headers, and the C compiler checks every size and offset again on each build. [teavm-native-check](https://github.com/jarrunner/teavm-native-check), a javac plugin, makes the rules for native memory compile errors, so a dangling pointer or a leaked handle stops the build instead of crashing a user's program. TeaVM itself comes from [our fork](https://github.com/jarrunner/teavm): TeaVM 0.17.0 plus a few C-backend fixes, each offered upstream.
+jr is written in Java. [TeaVM](https://teavm.org) compiles it to C, and an LLVM toolchain compiles that C to a native exe: llvm-mingw on Windows (x64 and ARM64), Apple clang on macOS, zig cc on Linux. The Windows API bindings (functions, constants, struct layouts) are not written by hand: [jextract-teavm](https://github.com/jarrunner/jextract/tree/teavm/teavm) generates them from the real system headers, and the C compiler checks every size and offset again on each build. [teavm-native-check](https://github.com/jarrunner/teavm-native-check), a javac plugin, makes the rules for native memory compile errors, so a dangling pointer or a leaked handle stops the build instead of crashing a user's program. TeaVM itself comes from [our fork](https://github.com/jarrunner/teavm): TeaVM 0.17.0 plus a few C-backend fixes, one commit each, listed in its JARRUNNER.md; one is reported upstream so far (konsoletyper/teavm#1428), the others are still to be offered.
 
 The result, measured rather than claimed:
 
@@ -127,7 +129,7 @@ The rules for native memory are short and written at the top of `N.java`: everyt
 Planned, not done:
 
 - **macOS**: more testing on real Macs by a person, especially of installed apps and permission prompts. Intel is tested only under Rosetta.
-- **Linux apps from jr-maven-plugin**: jr runs a config appended to a Linux binary since 1.7.0, but the plugin does not write one yet.
+- **Linux apps**: an installer path like macOS' `-Xjr:install`, and dialogs outside a terminal.
 - **Native images on macOS and Linux**: today a GraalVM native library is used on Windows only, and the jar runs elsewhere.
 - **The POSIX launcher catches up** with the Windows one (for example `-Xjr:doctor` and `-Xjr:repair`).
 - **Windows on ARM64**: run on real hardware.

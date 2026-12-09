@@ -40,7 +40,26 @@ public final class Sha256 extends FileChunks {
         }
     }
 
+    /** The SHA-256 of b as 32 bytes: the page hashes of a macOS code signature (MachOStamp, PRP 0028). */
+    static byte[] digest(byte[] b) {
+        var s = new Sha256();
+        s.update(b);
+        s.pad();
+        var out = new byte[32];
+        for (var i = 0; i < 32; i++) out[i] = (byte) (s.h[i / 4] >>> (24 - (i % 4) * 8));
+        return out;
+    }
+
     private String finish() {
+        pad();
+        var sb = new StringBuilder(64);
+        for (var v : h) {
+            for (var i = 28; i >= 0; i -= 4) sb.append(HEX.charAt((v >>> i) & 0xF));
+        }
+        return sb.toString();
+    }
+
+    private void pad() {
         var bits = total * 8;
         block[fill++] = (byte) 0x80;
         if (fill > 56) {
@@ -51,11 +70,6 @@ public final class Sha256 extends FileChunks {
         while (fill < 56) block[fill++] = 0;
         for (var i = 7; i >= 0; i--) block[fill++] = (byte) (bits >>> (i * 8));
         compress();
-        var sb = new StringBuilder(64);
-        for (var v : h) {
-            for (var i = 28; i >= 0; i -= 4) sb.append(HEX.charAt((v >>> i) & 0xF));
-        }
-        return sb.toString();
     }
 
     private void compress() {

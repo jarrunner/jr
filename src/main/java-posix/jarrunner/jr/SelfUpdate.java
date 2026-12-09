@@ -181,7 +181,7 @@ public final class SelfUpdate {
     }
 
     /** The permission bits of path, or -1. */
-    private static int mode(String path) {
+    static int mode(String path) {
         var buf = alloc(PosixOffsets.stat_t.SIZE);
         return PosixApi.stat(path, buf) != 0 ? -1 : PosixOffsets.stat_t.st_mode(buf) & 07777;
     }

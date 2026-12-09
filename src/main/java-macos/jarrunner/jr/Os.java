@@ -58,6 +58,16 @@ final class Os {
         return data.toLong() == 0 || longOf(size) <= 0 ? null : Buf.wrap(data, (int) longOf(size));
     }
 
+    /** -Xjr:make/edit (PRP 0028): the config written into the section in place (MachOStamp); the size does not
+     *  change. Returns the length, or -1 with stampError. */
+    static int stamp(Buf file, int size, String config) {
+        stampError = MachOStamp.stamp(file, size, config);
+        return stampError == null ? size : -1;
+    }
+
+    /** Why stamp returned -1. */
+    static String stampError;
+
     /** -Xjr:install and the bundle refresh are for macOS app bundles (AppBundle). */
     static final boolean APP_BUNDLES = true;
 

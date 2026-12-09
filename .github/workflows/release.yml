@@ -165,6 +165,8 @@ jobs:
       # throwaway build whose config comes from /tmp (tests/posix/test-build.sh), never on a release binary.
       - name: jvm=dll, self-update and install tests
         run: |
+          java tests/posix/MakeTest.java macos/jr-macos-arm64
+          java tests/posix/MakeTest.java macos/jr-macos
           bash tests/posix/jli-test.sh macos/jr-macos-arm64 "$JAVA_HOME"
           bash tests/posix/test-build.sh "$RUNNER_TEMP/jrtest"
           bash tests/posix/selfupdate-test.sh "$RUNNER_TEMP/jrtest"
@@ -271,6 +273,7 @@ jobs:
           T="$RUNNER_TEMP/jrtest"; cp linux-test/jr-test-${{ matrix.arch }} "$T"
           r=0
           java tests/posix/TrailerTest.java "$JR" || r=1
+          java tests/posix/MakeTest.java "$JR" || r=1
           bash tests/posix/jli-test.sh "$JR" "$JAVA_HOME" || r=1
           bash tests/posix/selfupdate-test.sh "$T" || r=1
           bash tests/posix/install-test.sh "$T" tests/posix/fixtures/slot-1.0.bin tests/posix/fixtures/slot-1.1.bin || r=1

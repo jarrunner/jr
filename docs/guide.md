@@ -86,13 +86,26 @@ How an app gives its users one-file install and update (its own `install` and `u
 
 ## Without Maven
 
-jr can stamp an exe directly, which is what the plugin does for you:
+jr makes an app's binary itself, which is what the plugin does for you. The same options work on all three platforms (macOS and Linux since jr 1.8.0):
 
 ```
-jr.exe -Xjr:make=myapp.exe -Xjr:icon=app.ico -Xjr:version=1.0.0.0 -Xjr:version.FileDescription="My App" -Xjr:resource.RCDATA.JRC=myapp.jrc.json
+jr -Xjr:make=myapp -Xjr:resource.RCDATA.JRC=myapp.jrc.json          macOS, Linux
+jr.exe -Xjr:make=myapp.exe -Xjr:resource.RCDATA.JRC=myapp.jrc.json  Windows
 ```
 
-The config is a jrc-json file. The easiest way to get a correct one is to let the plugin write it once (it keeps a copy as `target/jr/<name>.jrc.json`) and start from that.
+`-Xjr:edit=<binary>` replaces the config of an app binary that exists. jr checks the config before writing anything. On Windows the same command can also stamp an icon and version information: add `-Xjr:icon=app.ico -Xjr:version=1.0.0.0 -Xjr:version.FileDescription="My App"`. Those are Windows exe resources; on a Mac, a `.app` with a name and an icon comes from the plugin ([platforms.md](platforms.md) lists what differs).
+
+The config is a jrc-json file. A small one, with the jar beside the binary:
+
+```json
+{
+  "app": {"id": "com.example:myapp", "name": "myapp", "version": "1.0"},
+  "java": {"version": "25+"},
+  "jar": {"sources": [{"path": "myapp.jar"}]}
+}
+```
+
+Every key is listed in the README's [Config Keys](../README.md#config-keys); the plugin also keeps the one it writes as `target/jr/<name>.jrc.json`, a good starting point.
 
 ## Upgrading from a `.jrc` file
 

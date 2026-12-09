@@ -41,6 +41,13 @@ public final class PosixJr {
             return;
         }
 
+        if (opts.stamp.hasAction()) { // -Xjr:make / -Xjr:edit (PRP 0028): an app's binary made here, as on Windows
+            var code = ReRun.run(opts.stamp);
+            Log.close();
+            System.exit(code);
+            return;
+        }
+
         if (opts.update != 0) { // PRP-42: before help and the config check, so a broken jar can still be updated away
             int code;
             String status, latest, said;
