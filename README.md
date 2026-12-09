@@ -7,7 +7,8 @@ jr is a small native launcher for Java apps on Windows and macOS. Your jar gets 
 - **Its own exe, its own name.** An exe (or a macOS app) with your icon and version. It can run the JVM inside that process, so Task Manager shows `myapp.exe`, not another `java.exe`.
 - **Java is taken care of.** jr uses an installed Java that fits the app. If there is none, it asks, then downloads Eclipse Temurin into the same cache jbang uses, checked against its SHA-256.
 - **Faster from the second run.** On Java 25 and newer, jr keeps an AOT cache for each jar and rebuilds it when the jar changes.
-- **Small, nothing to install.** About 600 KB, no runtime bundled. Double-clicked, the app opens with no console window; run from a terminal, its output shows there.
+- **Or no JVM at all.** An app can also ship a GraalVM native-image shared library. jr downloads it once, checks its SHA-256 and runs it inside its own process; where there is no library, or it fails to load, the jar runs on a JVM as usual. Windows so far: see [Native images](#native-images-no-jvm-needed-windows).
+- **Small, nothing to install.** About 650 KB, no runtime bundled. Double-clicked, the app opens with no console window; run from a terminal, its output shows there.
 
 ## Try it
 
@@ -35,7 +36,7 @@ jr ships for **Windows and macOS**. Linux builds from the same sources and is us
 
 - **Windows:** an app is one exe with its config, icon and version inside. `jvm` is `exe` (Java as a child process) unless the config says `dll`.
 - **macOS:** an app is one binary with its config inside. A GUI app also carries its `.app`; a command-line tool stays a plain binary. `jvm` is `dll` (the JVM inside jr's process) unless the config says `exe`.
-- **Linux:** `jr myapp.jar` and `-Xjr:` options. No config is embedded, so there are no Linux app binaries.
+- **Linux:** `jr myapp.jar` and `-Xjr:` options. A released jr embeds no config on Linux yet, so there are no Linux app binaries; apps that carry their config on Linux x64 and arm64 are being built on the `linux-apps` branch.
 
 ## Install and update an app
 
@@ -51,7 +52,7 @@ jr itself is written in Java and compiled to a native program (see [Java compile
 
 **Pre-built executables are in [GitHub Releases](../../releases):**
 
-- **`jr.exe`** (about 610 KB) - Windows x64. Nothing to install: it needs only DLLs that ship with Windows.
+- **`jr.exe`** (about 650 KB) - Windows x64. Nothing to install: it needs only DLLs that ship with Windows.
 - **`jr-windows-arm64.exe`** - Windows on ARM64. Built and linked for ARM64, not yet run on ARM64 hardware.
 - **`jr-noicon-*.exe`** - the same without jr's icon, for tools that stamp their own (this is what `jr-maven-plugin` bundles).
 - **`jr-macos`** - macOS, one binary for Apple Silicon and Intel (also as `jr-macos-arm64` and `jr-macos-x86_64`), signed ad hoc. Install with `curl -fsSL https://github.com/jarrunner/jr/releases/latest/download/install.sh | sh`; see [docs/macos.md](docs/macos.md).
@@ -64,7 +65,15 @@ Download, rename if you like, and use it: nothing to install. Tested on Windows 
 ## Related repositories
 
 - [jr-maven-plugin](https://github.com/jarrunner/jr-maven-plugin) builds a jr launcher for your own app in its Maven build: your icon, your version, your config baked in. It bundles the jr binaries of a jr release.
-- [jr-apputils](https://github.com/jarrunner/jr-apputils) is the optional library for an app launched by jr: typed access to what jr passes it (`JrApp`), and the app's own `install` and `update` commands on top of jr, with the standard per-OS folders, the Windows PATH and shortcuts, a receipt for uninstall, and a once-a-day update notice. The convention is in [docs/apps.md](docs/apps.md).
+- [jr-apputils](https://github.com/jarrunner/jr-apputils) is the optional library for an app launched by jr: typed access to what jr passes it (`JrApp`), and the app's own `install` and `update` commands on top of jr, with the standard per-OS folders, the Windows PATH and shortcuts, a receipt for uninstall, a once-a-day update notice, and pruning of old versions from jr's caches. The convention is in [docs/apps.md](docs/apps.md).
+- [aot](https://github.com/jarrunner/aot) trains the AOT cache on what your app really does, not on `--help` (see [below](#aot--making-the-cache-worth-having-companion-library)).
+
+The tools jr itself is built with, each usable on its own:
+
+- [teavm-native-check](https://github.com/jarrunner/teavm-native-check): a javac plugin that turns the rules for native memory into compile errors (a pointer that outlives its scope, a handle not closed on every path, a failure value used before it is tested).
+- [jextract, `teavm` branch](https://github.com/jarrunner/jextract/tree/teavm): generates TeaVM bindings from the real C headers, and has the C compiler check every size and offset.
+- [teavm-c-maven-plugin](https://github.com/jarrunner/teavm-c-maven-plugin): compiles TeaVM's generated C into executables for several targets from `mvn package`.
+- [teavm (fork)](https://github.com/jarrunner/teavm): TeaVM 0.17.0 with a few C-backend fixes, one commit each and offered upstream, on Maven Central as `io.github.jarrunner.teavm`.
 
 ## Building from Source
 
@@ -74,12 +83,12 @@ jr began as a hand-written C launcher. That version lives on in its own reposito
 
 ## Java compiled to a native exe
 
-jr is written in Java. [TeaVM](https://teavm.org) compiles it to C, and an LLVM toolchain compiles that C to a native exe: llvm-mingw on Windows (x64 and ARM64), Apple clang on macOS, zig cc on Linux. The Windows API bindings (functions, constants, struct layouts) are not written by hand: [jextract-teavm](https://github.com/jarrunner/jextract/tree/teavm/teavm) generates them from the real system headers, and the C compiler checks every size and offset again on each build.
+jr is written in Java. [TeaVM](https://teavm.org) compiles it to C, and an LLVM toolchain compiles that C to a native exe: llvm-mingw on Windows (x64 and ARM64), Apple clang on macOS, zig cc on Linux. The Windows API bindings (functions, constants, struct layouts) are not written by hand: [jextract-teavm](https://github.com/jarrunner/jextract/tree/teavm/teavm) generates them from the real system headers, and the C compiler checks every size and offset again on each build. [teavm-native-check](https://github.com/jarrunner/teavm-native-check), a javac plugin, makes the rules for native memory compile errors, so a dangling pointer or a leaked handle stops the build instead of crashing a user's program. TeaVM itself comes from [our fork](https://github.com/jarrunner/teavm): TeaVM 0.17.0 plus a few C-backend fixes, each offered upstream.
 
 The result, measured rather than claimed:
 
-- **On Windows it is a real, shipping native program.** jr runs real tools every day. It has a GUI error dialog, progress windows, an HTTPS downloader, resource editing, Authenticode signing and an in-process JVM, all in Java, in about 610 KB.
-- **Size.** A hand-written C launcher would be smaller, but less so than you might think. When the Java port reached feature parity with the old C launcher it was about 4.8x its size (370 KB against 77 KB). Most of that is a fixed cost: TeaVM's runtime is paid for once. Packed with UPX, today's 610 KB exe is about 160 KB, roughly what a C launcher with today's features would be, by our estimate. See [docs/upx.md](docs/upx.md) for the numbers.
+- **On Windows it is a real, shipping native program.** jr runs real tools every day. It has a GUI error dialog, progress windows, an HTTPS downloader, resource editing, Authenticode signing, an in-process JVM and an in-process GraalVM native library, all in Java, in about 650 KB.
+- **Size.** A hand-written C launcher would be smaller, but less so than you might think. When the Java port reached feature parity with the old C launcher it was about 4.8x its size (370 KB against 77 KB). Most of that is a fixed cost: TeaVM's runtime is paid for once. Packed with UPX, the 626 KB exe of October 2026 came to about 162 KB, roughly what a C launcher with those features would be, by our estimate. See [docs/upx.md](docs/upx.md) for the numbers.
 - **Speed.** A jr launch costs about 30 ms on its own. Next to starting a JVM that is noise.
 - **Cross-platform.** macOS runs: tested on GitHub's Mac runners and on an Apple silicon Mac (macOS 26), including the Java download, dialogs when opened from Finder or the Dock, self-update of a binary and of an app, and the JVM inside jr's own process. Linux builds and runs, as the test bench for the Mac code. Windows is the most used.
 
@@ -117,6 +126,8 @@ The rules for native memory are short and written at the top of `N.java`: everyt
 Planned, not done:
 
 - **macOS**: more testing on real Macs by a person, especially of installed apps and permission prompts. Intel is tested only under Rosetta.
+- **Linux apps** (x64 and arm64) that carry their config in the binary, as on Windows and macOS: on the `linux-apps` branch, not yet released.
+- **Native images on macOS and Linux**: today a GraalVM native library is used on Windows only, and the jar runs elsewhere.
 - **The POSIX launcher catches up** with the Windows one (for example `-Xjr:doctor` and `-Xjr:repair`).
 - **Windows on ARM64**: run on real hardware.
 - **Fixes in the bindings generator**, so that the code needs fewer workarounds.
@@ -190,6 +201,7 @@ myapp.exe [-Xjr:options] [app args...]          (an app's own exe, its config ba
 - `-Xjr:update-check`, `-Xjr:update` check for, or install, the app's next release. With `-Xjr:batch`: no dialogs, one JSON line on stdout.
 - `-Xjr:install` (macOS) write the app into `~/Applications` and link the command.
 - `-Xjr:doctor`, `-Xjr:repair` (Windows) show, or fix, which Java a launch uses and the state of the jar and AOT cache.
+- `-Xjr:runtime=jvm` (Windows) run the app's jar for this run even though a native library is configured.
 - `-Xjr:help` show help.
 
 jr reads only the leading run of `-Xjr:` tokens and stops at the first token that is not one. Everything from there on goes to the app exactly as typed, so an app's own `--yes`, `-jar` or even `-Xjr:...` argument is never taken for a jr option and never removed. An unknown `-Xjr:` option is an error, not silently ignored.
@@ -330,9 +342,19 @@ jr.exe -Xjr:jvm=exe myapp.jar        # force child process (the Windows default)
   application. This is the point of the mode, but it means the process stays in
   the process list for the application's whole lifetime.
 
+### Native images: no JVM needed (Windows)
+
+An app built with GraalVM `native-image --shared` can ship that library next to its jar. jr-maven-plugin puts it in the app's config, one entry per platform, and jr then:
+
+- downloads it on the first run (with its progress bar or window), checks the download's SHA-256, unpacks it and keeps it in `%USERPROFILE%\.jr\cache\native\<sha256>\`, one folder per version, named by that checksum;
+- checks the library at every launch (CRC32 by default) and runs it inside its own process: no Java needed on the machine, and the app keeps its own exe, icon, update check and console or GUI handling;
+- runs the jar on a JVM instead if anything fails before the app starts (download, checksum, a library that does not load), on a platform the config has no library for, or with `-Xjr:runtime=jvm`.
+
+The details, including the entry points the library exports, are in [docs/apps.md](docs/apps.md#native-images-a-graalvm-native-image-inside-jrs-process-native-windows). jr-apputils prunes old library versions after an update, as it does for jars.
+
 ### The jar cache and old versions
 
-An app whose config names its jar by URL keeps the downloaded jar in `~/.jr/cache/jars/<sha256>/` (`%USERPROFILE%.jrchejars` on Windows), and an update leaves the old version there. jr records which app owns each slot (a `.jr-owner` file) and never deletes anything itself: the app decides what to keep. [jr-apputils](https://github.com/jarrunner/jr-apputils) does it for an app by default, keeping one previous version after each update. To clear what is left by hand, or to let an AI agent do it, follow [docs/cache-cleanup.md](docs/cache-cleanup.md).
+An app whose config names its jar by URL keeps the downloaded jar in `~/.jr/cache/jars/<sha256>/` (`%USERPROFILE%\.jr\cache\jars\<sha256>\` on Windows), and an update leaves the old version there. jr records which app owns each slot (a `.jr-owner` file) and never deletes anything itself: the app decides what to keep. [jr-apputils](https://github.com/jarrunner/jr-apputils) does it for an app by default, keeping one previous version after each update. To clear what is left by hand, or to let an AI agent do it, follow [docs/cache-cleanup.md](docs/cache-cleanup.md).
 
 ### AOT Cache Management
 
@@ -491,7 +513,7 @@ Java Runner Log - 2025-11-21 17:05:06
 ## Technical Details
 
 - **Language**: Java, compiled to C by TeaVM and to a native exe by llvm-mingw (see [Java compiled to a native exe](#java-compiled-to-a-native-exe))
-- **Size**: about 610 KB (Windows x64)
+- **Size**: about 650 KB (Windows x64)
 - **Dependencies**: only DLLs that ship with Windows (kernel32, user32, the Universal C Runtime that is part of Windows 10 and 11, winhttp, bcrypt and a few more)
 - **Config**: a jrc-json baked into the exe (an `RCDATA/JRC` resource; a `__DATA,__jrc` section on macOS), written by jr-maven-plugin
 - **Behavior** (`jvm=exe`, default):
@@ -520,7 +542,7 @@ Java Runner Log - 2025-11-21 17:05:06
    - If there is none: traditional mode (the first argument is the jar)
 
 5. **AOT Cache Management** (if enabled):
-   - Calculates AOT cache filename: `<jarname>.<size_base52>.<modtime_base52>.aot`
+   - Calculates AOT cache filename: `<jarname>.<size>.<modtime>.<java>.aot` (size and time in base 52)
    - Checks if cache exists for current JAR version
    - If exists: passes `-XX:AOTCache=<path>` to JVM
    - If not: passes `-XX:AOTCacheOutput=<path>` to create new cache
@@ -589,15 +611,15 @@ devtool.exe -Xjr:java.home=C:\Java\jdk-21 -Xjr:log.file=devtool-debug.log -Xjr:l
 ## Comparison with Other Tools
 
 **vs Launch4j / WinRun4J:**
-- One exe with nothing to install alongside it (about 610 KB, or about 160 KB packed with UPX)
+- One exe with nothing to install alongside it (about 650 KB)
 - Automatic AOT cache support (faster startup with JDK 25+)
 - Automatic console/GUI detection (no manual config needed)
 - Finds or downloads a suitable Java by itself
 - Works without config files (can also work with config when needed)
-- Actively maintained (Launch4j: 2017, WinRun4J: 2018, both inactive)
+- The same build also gives the app a macOS binary or `.app`
 
 **vs jpackage (bundled JRE approach):**
-- About 100x smaller (doesn't bundle a JRE - about 610 KB vs 50+ MB)
+- About 100x smaller (doesn't bundle a JRE - about 650 KB vs 50+ MB)
 - Users can use any Java version they want
 - Easier updates (just replace the JAR, no need to rebuild the entire package)
 - Still gets AOT performance benefits with JDK 25+
@@ -607,6 +629,7 @@ devtool.exe -Xjr:java.home=C:\Java\jdk-21 -Xjr:log.file=devtool-debug.log -Xjr:l
 - Much faster build times (only jr itself is compiled ahead of time, once, not your app)
 - Flexibility to swap Java versions
 - Works with all Java code
+- Not either-or: an app that does have a native-image build can ship it too, and jr runs it where there is one and the jar everywhere else (see [Native images](#native-images-no-jvm-needed-windows))
 
 **The Philosophy:**
 jr doesn't try to hide that your app is Java. It embraces it. It just makes the execution experience feel native - double-click to run, automatic console handling, fast startup with AOT, executable from command line. Best of both worlds.
