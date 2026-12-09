@@ -20,7 +20,7 @@ tcc (`C:\user\Apps\tcc-0.9.27-win64\tcc.exe`) does NOT work - hits a structural 
 
 - `-Djr.noicon=true` leaves the icon off; `-Djr.dist=<dir>` picks the output folder; `-Dteavmc.targets=x86_64,editor` builds a subset.
 - `-Dchecks` is the checks build (every `Buf` access checked; output `dist-checks\`). Never ship it.
-- `-Dlinux` builds the POSIX tree for Linux x86_64 with `zig cc` (`dist\jr-linux-x86_64`), from any OS; `-Djr.zig=<path>` when zig is not on PATH.
+- `-Dlinux` builds the POSIX tree for Linux x86_64 with `zig cc` (`dist\jr-linux-x86_64`, stripped), from any OS; `-Djr.zig=<path>` when zig is not on PATH. For aarch64 add `-Djr.linux.bindings=linux_arm64 -Djr.linux.arch=aarch64` (`dist\jr-linux-aarch64`). Both link against glibc 2.17 or newer.
 - On a Mac, the `macos` profile is active by itself and builds `dist/jr-macos-arm64`, `dist/jr-macos-x86_64` and the universal `dist/jr-macos` (see `../docs/macos.md`).
 
 The compiler flags live in the pom (the `windows` and `linux` profiles), which is the one place to change them. teavm-c-maven-plugin writes each compiler's full output to `target\teavmc-<target>.log`.

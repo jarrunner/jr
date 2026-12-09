@@ -74,7 +74,9 @@ On Windows `jvm=dll` has long run the JVM inside the exe. On macOS and Linux it 
 
 ## Linux
 
-jr embeds no config in a Linux binary, so there are no Linux app downloads today; Linux is the test bench for the macOS code.
+Since jr 1.7.0 a Linux binary (`jr-linux-x86_64` or `jr-linux-aarch64`) carries its app's config at its end: the jrc-json text, its length as 4 little-endian bytes, then the 8 bytes `JRCTAIL1`. jr reads it from `/proc/self/exe`, so no section or linker step is needed; a binary that does not end that way is plain jr. A relative `jar` path is taken from the binary's own folder. `tests/posix/TrailerTest.java` appends one and runs it.
+
+jr-maven-plugin does not write Linux binaries yet. Self-update (`-Xjr:update-check`, `-Xjr:update`) works with the update file's `linux-x86_64` and `linux-aarch64` entries; `-Xjr:install` is macOS only, so a Linux app puts its binary on the PATH itself (`~/.local/bin` is the usual place).
 
 ## Native images: a GraalVM native image inside jr's process (`native`, Windows)
 

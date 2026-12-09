@@ -32,17 +32,17 @@ To give your own app its own launcher, add [jr-maven-plugin](https://github.com/
 
 ## Windows, macOS and Linux
 
-jr ships for **Windows and macOS**. Linux builds from the same sources and is used to test the macOS code; no Linux binary is released.
+jr ships for **Windows, macOS and Linux** (Linux x86_64 and aarch64 since 1.7.0).
 
 - **Windows:** an app is one exe with its config, icon and version inside. `jvm` is `exe` (Java as a child process) unless the config says `dll`.
 - **macOS:** an app is one binary with its config inside. A GUI app also carries its `.app`; a command-line tool stays a plain binary. `jvm` is `dll` (the JVM inside jr's process) unless the config says `exe`.
-- **Linux:** `jr myapp.jar` and `-Xjr:` options. A released jr embeds no config on Linux yet, so there are no Linux app binaries; apps that carry their config on Linux x64 and arm64 are being built on the `linux-apps` branch.
+- **Linux:** an app is one binary with its config appended to it ([docs/apps.md](docs/apps.md#linux) has the format). `jvm` is `exe` unless the config says `dll`. jr-maven-plugin does not write Linux app binaries yet; plain jr runs `jr myapp.jar` with `-Xjr:` options.
 
 ## Install and update an app
 
 An app built with jr-maven-plugin is downloaded as that one file. It installs and updates itself: no installer, archive or install script.
 
-- `-Xjr:update-check` and `-Xjr:update` (Windows and macOS) read the update file named in the app's config, verify the download's SHA-256 and replace the exe, the binary or the app.
+- `-Xjr:update-check` and `-Xjr:update` (Windows, macOS and Linux) read the update file named in the app's config, verify the download's SHA-256 and replace the exe, the binary or the app.
 - `-Xjr:install` (macOS) writes `~/Applications/<Name>.app` and links `~/.local/bin/<name>` to the binary in it.
 - Apps usually offer their own `install` and `update` commands through [jr-apputils](https://github.com/jarrunner/jr-apputils), which on Windows also handles the install folder, PATH and shortcuts. See [docs/apps.md](docs/apps.md).
 
@@ -56,9 +56,10 @@ jr itself is written in Java and compiled to a native program (see [Java compile
 - **`jr-windows-arm64.exe`** - Windows on ARM64. Built and linked for ARM64, not yet run on ARM64 hardware.
 - **`jr-noicon-*.exe`** - the same without jr's icon, for tools that stamp their own (this is what `jr-maven-plugin` bundles).
 - **`jr-macos`** - macOS, one binary for Apple Silicon and Intel (also as `jr-macos-arm64` and `jr-macos-x86_64`), signed ad hoc. Install with `curl -fsSL https://github.com/jarrunner/jr/releases/latest/download/install.sh | sh`; see [docs/macos.md](docs/macos.md).
+- **`jr-linux-x86_64`** and **`jr-linux-aarch64`** (about 600 KB each) - Linux, for any distribution with glibc 2.17 or newer (not musl/Alpine). The same `install.sh` line picks the binary for the machine and installs it as `~/.local/bin/jr`.
 - **`SHA256SUMS`** - check a download against it. The release binaries are not code-signed.
 
-Download, rename if you like, and use it: nothing to install. Tested on Windows 11 and macOS 26.
+Download, rename if you like, and use it: nothing to install. Tested on Windows 11 and macOS 26, and on Linux x86_64 and aarch64 runners.
 
 **New to jr? Read the [getting-started guide](docs/guide.md):** run any jar with jr, then give your own app its own exe with jr-maven-plugin, in your Maven build and in CI.
 
@@ -90,7 +91,7 @@ The result, measured rather than claimed:
 - **On Windows it is a real, shipping native program.** jr runs real tools every day. It has a GUI error dialog, progress windows, an HTTPS downloader, resource editing, Authenticode signing, an in-process JVM and an in-process GraalVM native library, all in Java, in about 650 KB.
 - **Size.** A hand-written C launcher would be smaller, but less so than you might think. When the Java port reached feature parity with the old C launcher it was about 4.8x its size (370 KB against 77 KB). Most of that is a fixed cost: TeaVM's runtime is paid for once. Packed with UPX, the 626 KB exe of October 2026 came to about 162 KB, roughly what a C launcher with those features would be, by our estimate. See [docs/upx.md](docs/upx.md) for the numbers.
 - **Speed.** A jr launch costs about 30 ms on its own. Next to starting a JVM that is noise.
-- **Cross-platform.** macOS runs: tested on GitHub's Mac runners and on an Apple silicon Mac (macOS 26), including the Java download, dialogs when opened from Finder or the Dock, self-update of a binary and of an app, and the JVM inside jr's own process. Linux builds and runs, as the test bench for the Mac code. Windows is the most used.
+- **Cross-platform.** macOS runs: tested on GitHub's Mac runners and on an Apple silicon Mac (macOS 26), including the Java download, dialogs when opened from Finder or the Dock, self-update of a binary and of an app, and the JVM inside jr's own process. Linux x86_64 and aarch64 are tested on GitHub's runners of each architecture: an app's appended config, the JVM inside jr's process, self-update and the Java download. Windows is the most used.
 
 ### What the code looks like
 
@@ -126,7 +127,7 @@ The rules for native memory are short and written at the top of `N.java`: everyt
 Planned, not done:
 
 - **macOS**: more testing on real Macs by a person, especially of installed apps and permission prompts. Intel is tested only under Rosetta.
-- **Linux apps** (x64 and arm64) that carry their config in the binary, as on Windows and macOS: on the `linux-apps` branch, not yet released.
+- **Linux apps from jr-maven-plugin**: jr runs a config appended to a Linux binary since 1.7.0, but the plugin does not write one yet.
 - **Native images on macOS and Linux**: today a GraalVM native library is used on Windows only, and the jar runs elsewhere.
 - **The POSIX launcher catches up** with the Windows one (for example `-Xjr:doctor` and `-Xjr:repair`).
 - **Windows on ARM64**: run on real hardware.
@@ -508,7 +509,7 @@ Java Runner Log - 2025-11-21 17:05:06
 
 ## Testing
 
-`tests/windows/` holds PowerShell checks (self-update, native images; see its README). `tests/posix/` holds the shell checks for macOS and Linux: `jvm=dll`, self-update, Java download, `-Xjr:install` and the installed app's signature and identity. The release workflow runs the macOS ones on GitHub's Mac runner.
+`tests/windows/` holds PowerShell checks (self-update, native images; see its README). `tests/posix/` holds the checks for macOS and Linux: `jvm=dll`, self-update, Java download, `-Xjr:install` and the installed app's signature and identity, and `TrailerTest.java` (run with `java`) for a Linux app's appended config. The release workflow runs them on GitHub's Mac runner and on Linux x86_64 and aarch64 runners.
 
 ## Technical Details
 
