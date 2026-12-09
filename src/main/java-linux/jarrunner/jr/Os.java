@@ -22,16 +22,40 @@ final class Os {
         return p.toLong() == 0 ? "" : string(buf);
     }
 
-    /** The app config embedded in this binary (PRP-36), or null. Only the macOS build has an embedded config
-     *  so far (a __DATA,__jrc section); on Linux it is always null, so jr runs only as jr <jar>. */
+    /** The app config embedded in this binary, or null. */
     static String embeddedConfig() {
-        return null;
+        var slot = embeddedSlot();
+        if (slot == null) {
+            return null;
+        }
+        var text = string(slot.ptr(), slot.size());
+        return text.isEmpty() ? null : text;
     }
 
-    /** Nothing is embedded on Linux (see embeddedConfig). */
+    /** What jr-maven-plugin appended to this binary (PRP-0025): the payload, its length as 4 little-endian bytes, then
+     *  the 8 bytes "JRCTAIL1". An ELF loader ignores bytes after the last segment, so no section or linker step is
+     *  needed. Null when the file does not end that way. The binary is small, so it is read whole. */
     static Buf embeddedSlot() {
-        return null;
+        var size = (int) FileInfo.size("/proc/self/exe");
+        if (size <= TRAILER) {
+            return null;
+        }
+        var file = Buf.alloc(size);
+        var f = PosixApi.fopen("/proc/self/exe", "rb");
+        if (f.toLong() == 0) {
+            return null;
+        }
+        var read = PosixApi.fread(file.ptr(), 1, size, f);
+        PosixApi.fclose(f);
+        if (read != size || file.getLong(size - 8) != MAGIC) {
+            return null;
+        }
+        var length = file.getInt(size - TRAILER);
+        return length <= 0 || length > size - TRAILER ? null : file.slice(size - TRAILER - length, length);
     }
+
+    private static final int TRAILER = 12;
+    private static final long MAGIC = 0x314C49415443524AL; // "JRCTAIL1" read as a little-endian long
 
     /** -Xjr:install and the bundle refresh are macOS only (AppBundle). */
     static final boolean APP_BUNDLES = false;

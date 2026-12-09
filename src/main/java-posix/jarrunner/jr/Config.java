@@ -51,7 +51,7 @@ public class Config {
             return config;
         }
         config.embedded = true;
-        Log.info("Loading config: embedded __DATA,__jrc section");
+        Log.info("Loading config: embedded in this binary");
         config.loadError = JrcJson.looksLikeJson(text) ? JrcJson.load(text, config)
                 : "The config embedded in this binary is not a jrc-json. Rebuild it with jr-maven-plugin:\n" + GUIDE;
         return config;

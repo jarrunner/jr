@@ -179,7 +179,12 @@
     <profile>
       <id>linux</id>
       <activation><property><name>linux</name></property></activation>
-      <properties><jr.src>src/main/java-posix</jr.src></properties>
+      <properties>
+        <jr.src>src/main/java-posix</jr.src>
+        <!-- x86_64 by default; arm64: -Djr.linux.bindings=linux_arm64 -Djr.linux.arch=aarch64 -->
+        <jr.linux.bindings>linux_x64</jr.linux.bindings>
+        <jr.linux.arch>x86_64</jr.linux.arch>
+      </properties>
       <build>
         <plugins>
           <plugin>
@@ -191,7 +196,7 @@
                 <id>os-sources</id>
                 <phase>generate-sources</phase>
                 <goals><goal>add-source</goal></goals>
-                <configuration><sources><source>src/main/java-linux</source><source>bindings/posix/gen/linux_x64</source></sources></configuration>
+                <configuration><sources><source>src/main/java-linux</source><source>bindings/posix/gen/${jr.linux.bindings}</source></sources></configuration>
               </execution>
             </executions>
           </plugin>
@@ -226,9 +231,9 @@
                 <goals><goal>compile</goal></goals>
                 <configuration>
                   <includes><include>bindings/posix</include></includes>
-                  <args><arg>cc</arg><arg>-O2</arg><arg>-w</arg><arg>-D_GNU_SOURCE</arg></args>
+                  <args><arg>cc</arg><arg>-O2</arg><arg>-s</arg><arg>-w</arg><arg>-D_GNU_SOURCE</arg></args>
                   <targets>
-                    <target><id>x86_64</id><compiler>${jr.zig}</compiler><output>${jr.dist}/jr-linux-x86_64</output><args><arg>-target</arg><arg>x86_64-linux-gnu</arg></args></target>
+                    <target><id>${jr.linux.arch}</id><compiler>${jr.zig}</compiler><output>${jr.dist}/jr-linux-${jr.linux.arch}</output><args><arg>-target</arg><arg>${jr.linux.arch}-linux-gnu</arg></args></target>
                   </targets>
                 </configuration>
               </execution>
@@ -243,7 +248,12 @@
     <profile>
       <id>macos</id>
       <activation><os><family>mac</family></os><property><name>!linux</name></property></activation>
-      <properties><jr.src>src/main/java-posix</jr.src></properties>
+      <properties>
+        <jr.src>src/main/java-posix</jr.src>
+        <!-- x86_64 by default; arm64: -Djr.linux.bindings=linux_arm64 -Djr.linux.arch=aarch64 -->
+        <jr.linux.bindings>linux_x64</jr.linux.bindings>
+        <jr.linux.arch>x86_64</jr.linux.arch>
+      </properties>
       <build>
         <plugins>
           <plugin>
