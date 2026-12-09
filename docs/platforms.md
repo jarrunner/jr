@@ -20,7 +20,7 @@ jr is one Java code base compiled for Windows, macOS and Linux. Where the platfo
 | Dialogs (an error, the Java download question) | yes | yes, when opened from Finder or the Dock | not done yet: messages go to the terminal |
 | `-Xjr:doctor`, `-Xjr:repair`, `-Xjr:check-config`, `-Xjr:json-dump` | yes | not done yet | not done yet |
 | Code signing | optional Authenticode; releases are unsigned | ad hoc only (no Apple Developer ID), so install with curl, not a browser | not needed |
-| Architectures | x64 (tested); arm64 (built, not yet run on ARM hardware) | arm64 (tested); x86_64 (only run under Rosetta) | x86_64 and aarch64 (tested on GitHub's runners, not on a Raspberry Pi) |
+| Architectures | x64 (tested); arm64 (runs on GitHub's Windows ARM runner) | arm64 (tested); x86_64 (only run under Rosetta) | x86_64 and aarch64 (tested on GitHub's runners, not on a Raspberry Pi) |
 | C library | the Windows UCRT | the system's | glibc 2.17 or newer (not musl, so not Alpine) |
 
 ## Notes

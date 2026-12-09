@@ -55,7 +55,7 @@ jr itself is written in Java and compiled to a native program (see [Java compile
 **Pre-built executables are in [GitHub Releases](../../releases):**
 
 - **`jr.exe`** (about 650 KB) - Windows x64. Nothing to install: it needs only DLLs that ship with Windows.
-- **`jr-windows-arm64.exe`** - Windows on ARM64. Built and linked for ARM64, not yet run on ARM64 hardware.
+- **`jr-windows-arm64.exe`** - Windows on ARM64. Runs on GitHub's Windows ARM runner (as jbx, which installs and runs a JDK app with it); not yet tried on a person's ARM PC.
 - **`jr-noicon-*.exe`** - the same without jr's icon, for tools that stamp their own (this is what `jr-maven-plugin` bundles).
 - **`jr-macos`** - macOS, one binary for Apple Silicon and Intel (also as `jr-macos-arm64` and `jr-macos-x86_64`), signed ad hoc. Install with `curl -fsSL https://github.com/jarrunner/jr/releases/latest/download/install.sh | sh`; see [docs/macos.md](docs/macos.md).
 - **`jr-linux-x86_64`** and **`jr-linux-aarch64`** (about 600 KB each) - Linux, for any distribution with glibc 2.17 or newer (not musl/Alpine). The same `install.sh` line picks the binary for the machine and installs it as `~/.local/bin/jr`.
