@@ -1,14 +1,14 @@
-# Builds jr (the Java/TeaVM launcher) from source on clean Windows and macOS machines and
+# Builds jr (the Java/TeaVM launcher) from source on clean Windows, macOS and Linux machines and
 # publishes it as a GitHub release with SHA256SUMS. Run by pushing a tag vX.Y.Z,
 # or by hand from the Actions tab: with publish unticked it only builds, and the binaries are kept
 # as workflow artifacts, which is how a change to this file is tested.
 #
 # Inputs, all fetched by this workflow, nothing from the maintainer's machine: JDK 25 (Temurin),
 # Maven, TeaVM from Maven Central, llvm-mingw (UCRT, x86_64 host) pinned to the release the
-# local builds use, and the runner's own Xcode on macOS. Outputs: jr.exe (= jr-windows-x86_64.exe,
+# local builds use, the runner's own Xcode on macOS, and zig on Linux. Outputs: jr.exe (= jr-windows-x86_64.exe,
 # the 1.0.0 asset name), the arm64 cross-build, the same two without jr's icon (what
-# jr-maven-plugin bundles), jr-macos (universal) with its two thin slices, install.sh (the macOS
-# installer), and SHA256SUMS.
+# jr-maven-plugin bundles), jr-macos (universal) with its two thin slices, jr-linux-x86_64 and
+# jr-linux-aarch64 (since 1.7.0), install.sh (the macOS and Linux installer), and SHA256SUMS.
 #
 # The C launcher that used to be built here lives in its own repository now (jarrunner/jr_legacy_c).
 
@@ -33,6 +33,7 @@ permissions:
 
 env:
   LLVM_MINGW: llvm-mingw-20260908-ucrt-x86_64
+  ZIG: 0.16.0
 
 jobs:
   build:
@@ -180,8 +181,111 @@ jobs:
           path: macos/
           if-no-files-found: error
 
+  # Linux (PRP 0025): x86_64 and aarch64, both cross-built here with zig cc (mvn package -Dlinux), stripped, linked
+  # against glibc. An app's config is appended to the binary (Os.embeddedSlot). Also builds the throwaway test binaries
+  # (tests/posix/test-build.sh), so the arm64 runner needs neither zig nor Maven. linux-test runs each on its own architecture.
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: zig
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors "https://ziglang.org/download/$ZIG/zig-x86_64-linux-$ZIG.tar.xz" -o "$RUNNER_TEMP/zig.tar.xz"
+          mkdir -p "$RUNNER_TEMP/zig" && tar -xf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP/zig" --strip-components=1
+          echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
+
+      - name: Build
+        run: |
+          zig version
+          mvn -B clean package -Dlinux -Djr.dist="$PWD/linux"
+          mvn -B clean package -Dlinux -Djr.dist="$PWD/linux" -Djr.linux.bindings=linux_arm64 -Djr.linux.arch=aarch64
+          [ "$(ls linux | tr '\n' ' ')" = 'jr-linux-aarch64 jr-linux-x86_64 ' ] || { echo "unexpected files in linux/: $(ls linux)"; exit 1; }
+          for f in linux/*; do echo "$(basename $f): $(file -b $f | cut -d, -f1-2), $(wc -c < $f) bytes"; done
+          linux/jr-linux-x86_64 -Xjr:help 2>&1 | grep -q 'Java Runner' || { echo 'jr -Xjr:help did not answer'; exit 1; }
+
+      - name: Test builds
+        run: |
+          mkdir -p linux-test
+          mvn -B -q clean
+          bash tests/posix/test-build.sh linux-test/jr-test-x86_64 -Dlinux
+          mvn -B -q clean
+          bash tests/posix/test-build.sh linux-test/jr-test-aarch64 -Dlinux -Djr.linux.bindings=linux_arm64 -Djr.linux.arch=aarch64
+          ls -l linux-test
+
+      - name: Upload build
+        uses: actions/upload-artifact@v6
+        with:
+          name: jr-linux
+          path: linux/
+          if-no-files-found: error
+
+      - name: Upload test builds
+        uses: actions/upload-artifact@v6
+        with:
+          name: jr-linux-test
+          path: linux-test/
+          if-no-files-found: error
+
+  # Each Linux binary on a runner of its own architecture: the config appended to the binary, jvm=dll, self-update,
+  # -Xjr:install, the Java download (on the throwaway test builds), and install.sh from a local copy of the release.
+  linux-test:
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [ { arch: x86_64, os: ubuntu-24.04 }, { arch: aarch64, os: ubuntu-24.04-arm } ]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: jr-linux
+          path: linux
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: jr-linux-test
+          path: linux-test
+
+      - name: Tests
+        run: |
+          chmod 755 linux/* linux-test/*
+          [ "$(uname -m)" = '${{ matrix.arch }}' ] || { echo "this runner is $(uname -m), not ${{ matrix.arch }}"; exit 1; }
+          JR=linux/jr-linux-${{ matrix.arch }}
+          $JR -Xjr:help 2>&1 | grep -q 'Java Runner' || { echo 'jr -Xjr:help did not answer'; exit 1; }
+          T="$RUNNER_TEMP/jrtest"; cp linux-test/jr-test-${{ matrix.arch }} "$T"
+          r=0
+          java tests/posix/TrailerTest.java "$JR" || r=1
+          bash tests/posix/jli-test.sh "$JR" "$JAVA_HOME" || r=1
+          bash tests/posix/selfupdate-test.sh "$T" || r=1
+          bash tests/posix/install-test.sh "$T" tests/posix/fixtures/slot-1.0.bin tests/posix/fixtures/slot-1.1.bin || r=1
+          bash tests/posix/javainstall-test.sh "$T" || r=1
+          [ $r = 0 ]
+
+      - name: install.sh
+        run: |
+          d="$RUNNER_TEMP/rel"; mkdir -p "$d"; cp linux/* "$d"/; (cd "$d" && sha256sum * > SHA256SUMS)
+          JR_BASE_URL="file://$d" JR_INSTALL_DIR="$RUNNER_TEMP/bin" sh install.sh
+          cmp "$RUNNER_TEMP/bin/jr" "linux/jr-linux-${{ matrix.arch }}" || { echo 'install.sh installed the wrong binary'; exit 1; }
+          "$RUNNER_TEMP/bin/jr" -Xjr:help 2>&1 | grep -q 'Java Runner' || { echo 'the installed jr did not answer'; exit 1; }
+
   publish:
-    needs: [build, macos]
+    needs: [build, macos, linux-test]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -205,7 +309,7 @@ jobs:
         if: steps.ver.outputs.publish == 'true'
         run: |
           mkdir -p out
-          cp in/jr-unsigned/*.exe in/jr-macos/* install.sh out/
+          cp in/jr-unsigned/*.exe in/jr-macos/* in/jr-linux/* install.sh out/
           cp out/jr.exe out/jr-windows-x86_64.exe
           (cd out && sha256sum $(ls | sort) > SHA256SUMS)
           cat out/SHA256SUMS

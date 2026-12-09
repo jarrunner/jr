@@ -10,7 +10,7 @@ case "$(uname -s)" in
         OPENSSL=$(ls /opt/homebrew/opt/openssl@3/bin/openssl /usr/local/opt/openssl@3/bin/openssl 2>/dev/null | head -1)
         ;;
     *)
-        KEY=linux-$( [ "$(uname -m)" = aarch64 ] && echo arm64 || echo x86_64 )
+        KEY=linux-$( [ "$(uname -m)" = aarch64 ] && echo aarch64 || echo x86_64 )  # the key jr reads (Os.updateKeys)
         sha() { sha256sum "$1" | cut -d' ' -f1; }
         mode() { stat -c %a "$1"; }
         inode() { stat -c %i "$1"; }
