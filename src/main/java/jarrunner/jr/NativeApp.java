@@ -50,7 +50,7 @@ public final class NativeApp {
 
     /** An https address, or http to this machine itself (a local mirror, for tests): the SHA-256 pins the content either way. */
     static boolean urlAllowed(String url) {
-        return url != null && (url.startsWith("https://") || loopback(url, "http://127.0.0.1") || loopback(url, "http://localhost"));
+        return url != null && (url.startsWith("https://") || GitHubSource.is(url) || loopback(url, "http://127.0.0.1") || loopback(url, "http://localhost"));
     }
 
     private static boolean loopback(String url, String prefix) {
@@ -245,7 +245,7 @@ public final class NativeApp {
         var ok = Http.downloadToFile(url, part, progress, true);
         progress.finish();
         if (!ok) {
-            reason = j("could not download ", url, " (the next run resumes)", "", "");
+            reason = j("could not download ", url, " (the next run resumes)", GitHubSource.why(url), "");
             return false;
         }
         var actual = Sha256.ofFile(part);

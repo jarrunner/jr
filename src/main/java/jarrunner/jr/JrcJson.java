@@ -41,6 +41,7 @@ public final class JrcJson {
         c.appVersion = str(r.path("app", "version"));
         c.updateUrl = str(r.path("update", "url"));
         c.updateChannel = str(r.path("update", "channel"));
+        text(c, "github.token", r.path("github", "token"));
         applyNative(r, c);
         text(c, "run.sha256", r.path("jar", "sha256"));
         text(c, "run.crc32", r.path("jar", "crc32"));

@@ -22,7 +22,7 @@ public final class UpdateCheck {
         if (cache == null) return u.done(ERROR, "HOME is not set, so there is nowhere to keep the update file.");
         Log.info("update check: " + c.updateUrl);
         var raw = Curl.text(c.updateUrl, cache + "/jr/update/" + ExeInfo.baseNameNoExt() + ".json", 4 * 1024 * 1024);
-        if (raw == null) return u.done(ERROR, "Could not fetch the update file:\n" + c.updateUrl);
+        if (raw == null) return u.done(ERROR, "Could not fetch the update file:\n" + c.updateUrl + GitHubSource.why(c.updateUrl));
         var root = JsonReader.parse(raw);
         if (root.isError()) return u.done(ERROR, "The update file is not valid JSON (" + root.error() + "):\n" + c.updateUrl);
         var format = root.get("format");

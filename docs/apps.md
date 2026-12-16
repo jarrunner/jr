@@ -68,6 +68,33 @@ A file fetched by curl carries no download mark, so the unsigned exe meets neith
 
 The update file has channels. An exe follows the channel named in its config (`updateChannel` in jr-maven-plugin, default `stable`). Build a beta with `updateChannel` set to `beta`, publish its GitHub release as a pre-release, and the release writer adds `"beta": "<version>"` while keeping `stable` as it was. Installed stable copies are never offered the beta, and `releases/latest` still points at the last stable release. A beta copy is offered the final release as soon as stable is newer than its beta (stable's release comes earlier in `releases`), so beta testers end up on the final release without a new beta.
 
+## Private releases: `github://`
+
+(Since 1.9.0, on Windows, macOS and Linux.)
+
+A jar, native library or update file can live in a GitHub release of a private repository. Give jr the address in this form, anywhere an `https://` address is allowed (`jar.sources`, `native`, `update.url`, and the exe addresses in the update file):
+
+```
+github://OWNER/REPO/releases/download/TAG/FILE
+github://OWNER/REPO/releases/latest/download/FILE
+```
+
+and put a GitHub access token in the config, next to them:
+
+```json
+"github": { "token": "github_pat_..." }
+```
+
+jr-maven-plugin does both (`githubTokenFile` or `githubTokenEnv`, and `github://` in `jarUrl`, `updateUrl` and `releaseBaseUrl`). Everything else is as for a public release: first-run download, SHA-256 check, channels, `-Xjr:update`.
+
+How it works: jr asks GitHub's API for the release, with the token, and downloads the file from the asset's API address. GitHub answers that with a redirect to its storage, and jr follows it without the token. jr never writes the token to its log (on macOS and Linux, where curl does the download, nor onto its command line) and does not pass it to the app (an app's other config values reach it as `io.github.jarrunner.jr.*` properties; the `github` section does not).
+
+**Anyone who has the exe can read the token in it.** Scrambling it would not change that, since the exe has to undo the scrambling. So give the token as little as possible: a fine-grained token with read access to the Contents of one repository that holds only releases, never the source. Then the token gives its holder nothing the exe did not already bring them. Two more things to plan for:
+- A token that expires or is revoked stops every installed copy from updating, and no update can reach those copies to fix it. jr then says the token was refused (HTTP 401) and the user needs a fresh exe. So prefer a token without an expiry date, or release with a new one well before the old one runs out.
+- Anyone who finds a GitHub token can have GitHub revoke it. Keep the exe, the jrc-json and release scripts with the token out of public places.
+
+A public repository needs no token; jr then reads it without one, within GitHub's limit for anonymous API calls (60 per hour per address).
+
 ## The JVM inside jr's process (`jvm=dll`)
 
 On Windows `jvm=dll` has long run the JVM inside the exe. On macOS and Linux it does now too, through the JDK's libjli. On macOS it is the default (tested on an Apple silicon Mac, 2026-10-11); `jvmMode` `exe` (or `-Xjr:jvm=exe`) starts Java as a child instead. On Linux it is used when asked for (`jvmMode` `dll`). It is what a Mac app wants, because the Dock tile, the bundle id and Finder's "open with" then belong to the app's process. When in-process start is not possible (no libjli in that Java, or on Linux an `LD_LIBRARY_PATH` that would make libjli restart the program), jr starts Java as a child as before and says why in its log.

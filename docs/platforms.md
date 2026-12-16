@@ -16,6 +16,7 @@ jr is one Java code base compiled for Windows, macOS and Linux. Where the platfo
 | AOT cache | yes | yes | yes |
 | The jar from Maven Central or a URL (`jar.sources`) | yes | yes | yes |
 | A jar from a private Maven repository | not done yet | not done yet | not done yet |
+| A private GitHub release (`github://` with `github.token`, [apps.md](apps.md#private-releases-github)) | yes (1.9.0) | yes (1.9.0) | yes (1.9.0) |
 | A GraalVM native library run in jr's process | yes (x64) | not done yet: the jar runs | not done yet: the jar runs |
 | Dialogs (an error, the Java download question) | yes | yes, when opened from Finder or the Dock | not done yet: messages go to the terminal |
 | `-Xjr:doctor`, `-Xjr:repair`, `-Xjr:check-config`, `-Xjr:json-dump` | yes | not done yet | not done yet |

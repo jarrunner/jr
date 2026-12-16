@@ -51,7 +51,7 @@ public final class RemoteJar {
             }
             url = MAVEN_CENTRAL + mavenRel;
         }
-        if (!url.startsWith("https://")) {
+        if (!url.startsWith("https://") && !GitHubSource.is(url)) {
             return err("run.url must be an https:// link, got:\n" + url);
         }
         var sha = AsciiStr.lower(config.runSha256);
@@ -93,7 +93,7 @@ public final class RemoteJar {
         Stderr.println("Downloading " + url);
         if (!Curl.download(url, part, true)) {
             // The .part stays: the next run resumes it rather than starting over.
-            return err("Could not download the application (the next run will resume):\n" + url);
+            return err("Could not download the application (the next run will resume):\n" + url + GitHubSource.why(url));
         }
         var actual = Sha256.ofFile(part);
         if (actual == null || !AsciiStr.equalsIgnoreCase(actual, sha)) {
@@ -137,7 +137,7 @@ public final class RemoteJar {
         return root + "/" + sha + "/" + fileNameOf(url);
     }
 
-    private static void mkdirs(String dir) {
+    static void mkdirs(String dir) {
         for (var i = 1; i <= dir.length(); i++) {
             if (i == dir.length() || dir.charAt(i) == '/') {
                 PosixApi.mkdir(dir.substring(0, i), (short) 0755); // mode_t: 16-bit on macOS, 32 on Linux

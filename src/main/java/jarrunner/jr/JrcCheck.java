@@ -6,13 +6,14 @@ package jarrunner.jr;
  *  Messages are built by two helpers, never by concatenation: TeaVM's C backend inlines a
  *  StringBuilder sequence per "a" + b site, and the first version of this class cost ~25 KB. */
 public final class JrcCheck {
-    private static final String SECTIONS = " app java jar native jvm aot log update support localDev ";
+    private static final String SECTIONS = " app java jar native jvm aot log update support localDev github ";
     private static final String KEYS =
             " app.id app.name app.version app.args java.version java.min java.preferred java.max java.type java.home java.autoinstall"
             + " native.verify native.platforms jar.sha256 jar.crc32 jar.verify jar.sources jvm.mode jvm.vmArgs jvm.javaArgs log.file log.level log.overwrite"
-            + " update.url update.channel support.name support.email support.issues support.url ";
+            + " update.url update.channel support.name support.email support.issues support.url github.token ";
     private static final String[] TEXT = {"app.id", "app.name", "app.version", "java.home", "jar.sha256",
-            "jvm.javaArgs", "log.file", "log.level", "update.url", "update.channel", "support.name", "support.email", "support.issues", "support.url"};
+            "jvm.javaArgs", "log.file", "log.level", "update.url", "update.channel", "support.name", "support.email", "support.issues", "support.url",
+            "github.token"};
     private static final String[] BOOL = {"java.autoinstall", "log.overwrite"};
     private static final String[] LIST = {"app.args", "jvm.vmArgs"};
 
@@ -181,7 +182,7 @@ public final class JrcCheck {
     }
 
     private void https(String k, JsonValue v) {
-        if (v != null && (v.str() == null || !v.str().startsWith("https://"))) error(k, " must be an https:// address");
+        if (v != null && (v.str() == null || !v.str().startsWith("https://") && !GitHubSource.is(v.str()))) error(k, " must be an https:// or github:// address");
     }
 
     /** PRP-31: the same version rules jr applies at launch, so a contradiction is refused at bake time. */

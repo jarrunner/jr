@@ -91,6 +91,7 @@ public class Config {
             case "run.url" -> { runUrl = value; Log.info("run.url=" + value); }
             case "run.maven" -> { runMaven = value; Log.info("run.maven=" + value); }
             case "run.sha256" -> runSha256 = value;
+            case "github.token" -> GitHubSource.token = value; // never logged: PRP 0021
             case "run.crc32" -> runCrc32 = AsciiStr.lower(value);
             case "run.verify" -> {
                 var lower = AsciiStr.lower(value);

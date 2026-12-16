@@ -10,6 +10,10 @@
 # jr-maven-plugin bundles), jr-macos (universal) with its two thin slices, jr-linux-x86_64 and
 # jr-linux-aarch64 (since 1.7.0), install.sh (the macOS and Linux installer), and SHA256SUMS.
 #
+# Purpose: clean release builds, and their proof on machines that are not the maintainer's (Windows, macOS, Linux on both
+# architectures). Trigger: a v* tag, or by hand. Measured 2026-12-09 (run 48386112329): build 92 s, macos 105 s, linux 91 s,
+# linux-test 26 s and 21 s, publish 12 s; tests/GitHubSourceTest.java has since added a few seconds to three of them.
+#
 # The C launcher that used to be built here lives in its own repository now (jarrunner/jr_legacy_c).
 
 name: release
@@ -38,6 +42,7 @@ env:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
 
@@ -84,6 +89,9 @@ jobs:
           Copy-Item dist-noicon\jr-windows-arm64.exe unsigned\jr-noicon-windows-arm64.exe
           Get-ChildItem unsigned | ForEach-Object { '{0,-34} {1,9:N0}' -f $_.Name, $_.Length }
 
+      - name: github:// sources
+        run: java tests/GitHubSourceTest.java dist/jr-windows-x86_64.exe
+
       # 1.3.0 and earlier (msvcrt) hung for ever, one core at 100%, on an argument like café: TeaVM's UTF-8
       # fallback for mbrtoc16 never ends on a byte that starts an incomplete sequence. Built on the UCRT, jr
       # must start the app and pass the argument through.
@@ -126,6 +134,7 @@ jobs:
   # Gatekeeper-approved, so the supported install is install.sh (curl sets no quarantine flag).
   macos:
     runs-on: macos-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
 
@@ -167,6 +176,7 @@ jobs:
         run: |
           java tests/posix/MakeTest.java macos/jr-macos-arm64
           java tests/posix/MakeTest.java macos/jr-macos
+          java tests/GitHubSourceTest.java macos/jr-macos
           bash tests/posix/jli-test.sh macos/jr-macos-arm64 "$JAVA_HOME"
           bash tests/posix/test-build.sh "$RUNNER_TEMP/jrtest"
           bash tests/posix/selfupdate-test.sh "$RUNNER_TEMP/jrtest"
@@ -188,7 +198,7 @@ jobs:
   # (tests/posix/test-build.sh), so the arm64 runner needs neither zig nor Maven. linux-test runs each on its own architecture.
   linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
 
@@ -245,7 +255,7 @@ jobs:
       matrix:
         include: [ { arch: x86_64, os: ubuntu-24.04 }, { arch: aarch64, os: ubuntu-24.04-arm } ]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
 
@@ -274,6 +284,7 @@ jobs:
           r=0
           java tests/posix/TrailerTest.java "$JR" || r=1
           java tests/posix/MakeTest.java "$JR" || r=1
+          java tests/GitHubSourceTest.java "$JR" || r=1
           bash tests/posix/jli-test.sh "$JR" "$JAVA_HOME" || r=1
           bash tests/posix/selfupdate-test.sh "$T" || r=1
           bash tests/posix/install-test.sh "$T" tests/posix/fixtures/slot-1.0.bin tests/posix/fixtures/slot-1.1.bin || r=1
@@ -290,6 +301,7 @@ jobs:
   publish:
     needs: [build, macos, linux-test]
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
 

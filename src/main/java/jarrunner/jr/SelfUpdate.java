@@ -40,7 +40,7 @@ public final class SelfUpdate {
         var got = false;
         for (var i = 0; i < urls.size() && !got; i++) {
             var url = urls.at(i).str();
-            if (url == null || !url.startsWith("https://")) continue;
+            if (url == null || !url.startsWith("https://") && !GitHubSource.is(url)) continue;
             var progress = new Progress(guiMode, hasConsole, ExeInfo.baseNameNoExt() + " - Updating", "Downloading the update...");
             var ok = Http.downloadToFile(url, download, progress, false);
             progress.finish();
@@ -51,7 +51,7 @@ public final class SelfUpdate {
                 WinApi.deleteFileW(download);
             }
         }
-        if (!got) return report(hasConsole, true, "Could not download a verified update. Nothing was changed.");
+        if (!got) return report(hasConsole, true, "Could not download a verified update. Nothing was changed." + GitHubSource.why(urls.at(0).str()));
         var old = moveAside(exe);
         if (old == null) {
             WinApi.deleteFileW(download);

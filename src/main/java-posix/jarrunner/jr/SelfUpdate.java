@@ -70,7 +70,7 @@ public final class SelfUpdate {
         var got = false;
         for (var i = 0; i < urls.size() && !got; i++) {
             var url = urls.at(i).str();
-            if (url == null || !url.startsWith("https://")) continue;
+            if (url == null || !url.startsWith("https://") && !GitHubSource.is(url)) continue;
             Stderr.println("Downloading " + url);
             var ok = Curl.download(url, download, false);
             var actual = ok ? Sha256.ofFile(download) : null;
@@ -80,7 +80,7 @@ public final class SelfUpdate {
                 PosixApi.unlink(download);
             }
         }
-        if (!got) return report(true, "Could not download a verified update. Nothing was changed.");
+        if (!got) return report(true, "Could not download a verified update. Nothing was changed." + GitHubSource.why(urls.at(0).str()));
 
         var problem = bundle != null ? replaceBundle(bundle, ExeInfo.baseNameNoExt(), download) : replaceBinary(exe, download);
         if (problem != null) return report(true, problem);

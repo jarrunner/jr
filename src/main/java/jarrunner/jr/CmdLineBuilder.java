@@ -125,6 +125,7 @@ public final class CmdLineBuilder {
         if (k == JsonValue.OBJECT || k == JsonValue.ARRAY) {
             for (var i = 0; i < v.size(); i++) {
                 var name = k == JsonValue.OBJECT ? v.keyAt(i) : Integer.toString(i);
+                if (path.isEmpty() && name.equals("github")) continue; // the access token: jr's alone (PRP 0021)
                 flatten(out, path.isEmpty() ? name : path + "." + name, v.at(i));
             }
         } else if (k == JsonValue.STRING || k == JsonValue.NUMBER) {

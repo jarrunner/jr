@@ -340,6 +340,9 @@ public final class WinApi {
     /** {@code WINBOOL WinHttpCloseHandle(HINTERNET)} - winhttp.h:898 */
     @Import(name = "WinHttpCloseHandle") public static native int winHttpCloseHandle(Address hinternet);
 
+    /** {@code WINBOOL WinHttpSetOption(HINTERNET, DWORD, LPVOID, DWORD)} - winhttp.h:929 */
+    @Import(name = "WinHttpSetOption") public static native int winHttpSetOption(Address hinternet, int dword, Address lpvoid, int dword2);
+
     /** {@code NTSTATUS BCryptOpenAlgorithmProvider(BCRYPT_ALG_HANDLE *phAlgorithm, LPCWSTR pszAlgId, LPCWSTR pszImplementation, ULONG dwFlags)} - bcrypt.h:762 */
     @Import(name = "BCryptOpenAlgorithmProvider") public static native int bCryptOpenAlgorithmProvider(@CType("pointer") Address phAlgorithm, @CType("wchar_t") Address pszAlgId, @CType("wchar_t") Address pszImplementation, int dwFlags);
 
@@ -694,6 +697,9 @@ public final class WinApi {
     public static final int WINHTTP_QUERY_CONTENT_LENGTH = 5; // int, winhttp.h:418
     public static final int WINHTTP_QUERY_FLAG_NUMBER = 0x20000000; // int, winhttp.h:492
     public static final int WINHTTP_QUERY_STATUS_CODE = 19; // int, winhttp.h:432
+    public static final int WINHTTP_QUERY_LOCATION = 33; // int, winhttp.h:446
+    public static final int WINHTTP_OPTION_DISABLE_FEATURE = 63; // int, winhttp.h:127
+    public static final int WINHTTP_DISABLE_REDIRECTS = 2; // int, winhttp.h:264
     public static final int MOVEFILE_COPY_ALLOWED = 2; // int, winbase.h:2489
     public static final int FILE_ATTRIBUTE_NORMAL = 128; // int, winnt.h:6176
     public static final int CREATE_NO_WINDOW = 0x08000000; // int, winbase.h:440
